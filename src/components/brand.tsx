@@ -1,7 +1,6 @@
 
-import Link from "next/link";
-import { brand } from "@/config/brand";
 import { FileText } from "lucide-react";
+import { brand } from "@/config/brand";
 
 interface BrandProps {
   showTagline?: boolean;
@@ -9,16 +8,15 @@ interface BrandProps {
 
 export default function Brand({ showTagline = false }: BrandProps) {
   return (
-    <Link
-      href="/"
-      aria-label={`${brand.name} home`}
-      className="group inline-flex items-center gap-3"
+    <div
+      aria-label={brand.name}
+      className="inline-flex items-center gap-3"
     >
       <span className="relative flex h-9 w-9 items-center justify-center">
         <FileText
           size={27}
           strokeWidth={1.6}
-          className="text-foreground transition-transform duration-300 group-hover:-rotate-6"
+          className="text-foreground"
         />
 
         <span className="absolute bottom-[5px] right-[3px] h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
@@ -35,6 +33,6 @@ export default function Brand({ showTagline = false }: BrandProps) {
           </span>
         )}
       </span>
-    </Link>
+    </div>
   );
 }
