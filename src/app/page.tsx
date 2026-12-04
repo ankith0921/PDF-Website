@@ -2,6 +2,7 @@
 import SiteHeader from "@/components/site-header";
 import HeroSection from "@/components/hero-section";
 import ToolsSection from "@/components/tools-section";
+import AdSlot from "@/components/ads/ad-slot";
 
 export default function Home() {
   return (
@@ -10,6 +11,11 @@ export default function Home() {
 
       <main className="flex-1">
         <HeroSection />
+
+        <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+          <AdSlot placement="homepage" />
+        </div>
+
         <ToolsSection />
       </main>
     </>

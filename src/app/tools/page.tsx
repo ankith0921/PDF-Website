@@ -1,10 +1,11 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import SiteHeader from "@/components/site-header";
+import AdSlot from "@/components/ads/ad-slot";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -248,42 +249,50 @@ export default function ToolsPage() {
               const Icon = tool.icon;
 
               return (
-                <motion.article
-                  key={tool.number}
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.35, delay: index * 0.05 }}
-                  className="group flex min-h-[190px] flex-col overflow-hidden rounded-2xl border border-border bg-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:border-muted sm:p-7"
-                >
-                  <div className="flex items-start justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-secondary transition-colors group-hover:bg-primary">
-                      <Icon size={21} strokeWidth={1.6} />
-                    </span>
+                <Fragment key={tool.number}>
+                  {/* Advertisement after the first three tools */}
+                  {index === 3 && (
+                    <div className="col-span-full py-5">
+                      <AdSlot placement="directory" />
+                    </div>
+                  )}
 
-                    <span className="text-xs text-muted">{tool.number}</span>
-                  </div>
-
-                  <div className="mt-9">
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
-                        {tool.category}
+                  <motion.article
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, delay: index * 0.05 }}
+                    className="group flex min-h-[190px] flex-col overflow-hidden rounded-2xl border border-border bg-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:border-muted sm:p-7"
+                  >
+                    <div className="flex items-start justify-between">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-secondary transition-colors group-hover:bg-primary">
+                        <Icon size={21} strokeWidth={1.6} />
                       </span>
 
-                      <ArrowUpRight
-                        size={17}
-                        className="text-muted transition-all group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-foreground"
-                      />
+                      <span className="text-xs text-muted">{tool.number}</span>
                     </div>
 
-                    <h3 className="text-lg font-semibold tracking-tight">
-                      {tool.name}
-                    </h3>
+                    <div className="mt-9">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
+                          {tool.category}
+                        </span>
 
-                    <p className="mt-2 max-w-xs text-sm leading-6 text-muted">
-                      {tool.description}
-                    </p>
-                  </div>
-                </motion.article>
+                        <ArrowUpRight
+                          size={17}
+                          className="text-muted transition-all group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-foreground"
+                        />
+                      </div>
+
+                      <h3 className="text-lg font-semibold tracking-tight">
+                        {tool.name}
+                      </h3>
+
+                      <p className="mt-2 max-w-xs text-sm leading-6 text-muted">
+                        {tool.description}
+                      </p>
+                    </div>
+                  </motion.article>
+                </Fragment>
               );
             })}
           </div>
