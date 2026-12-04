@@ -11,7 +11,7 @@ export const ADS_ENABLED = false;
 const placementStyles: Record<AdPlacement, string> = {
   homepage: "min-h-[100px] sm:min-h-[110px]",
   directory: "min-h-[100px] sm:min-h-[110px]",
-  tool: "min-h-[250px]",
+  tool: "min-h-[90px] sm:min-h-[100px]",
 };
 
 export default function AdSlot({

@@ -2,12 +2,10 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import Link from "next/link";
 import { motion } from "motion/react";
 import SiteHeader from "@/components/site-header";
 import AdSlot from "@/components/ads/ad-slot";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Combine,
   Scissors,
@@ -95,16 +93,8 @@ export default function ToolsPage() {
 
       <main className="min-h-screen bg-background px-5 pb-20 pt-4 sm:px-8 sm:pt-5">
       <div className="mx-auto max-w-7xl">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-foreground"
-        >
-          <ArrowLeft size={16} />
-          Back to home
-        </Link>
-
         {/* Two-column introduction */}
-        <div className="mt-3 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end lg:gap-12">
+        <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end lg:gap-12">
           {/* Left: Introduction */}
           <div className="max-w-2xl">
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-muted">

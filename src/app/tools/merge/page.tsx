@@ -3,17 +3,22 @@
 
 import { useState } from "react";
 import { PDFDocument } from "pdf-lib";
-import Link from "next/link";
 import {
-  ArrowLeft,
-  FileText,
-  X,
   ArrowUp,
   ArrowDown,
+  Download,
+  Eye,
+  FileText,
+  X,
   ShieldCheck,
+  Plus,
 } from "lucide-react";
+
 import SiteHeader from "@/components/site-header";
 import FileDropzone from "@/components/upload/file-dropzone";
+import AdSlot from "@/components/ads/ad-slot";
+import PdfPreview from "@/components/workspace/pdf-preview";
+import ToolWorkspace from "@/components/workspace/tool-workspace";
 
 interface PDFFile {
   id: string;
@@ -24,9 +29,11 @@ export default function MergePDFPage() {
   const [files, setFiles] = useState<PDFFile[]>([]);
   const [isMerging, setIsMerging] = useState(false);
   const [error, setError] = useState("");
+  const [mergedPdfBlob, setMergedPdfBlob] = useState<Blob | null>(null);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-  const addFiles = (selectedFiles: FileList | null) => {
-    if (!selectedFiles) return;
+  const addFiles = (selectedFiles: FileList) => {
+    setMergedPdfBlob(null);
 
     const pdfFiles = Array.from(selectedFiles)
       .filter((file) => file.type === "application/pdf")
@@ -36,9 +43,11 @@ export default function MergePDFPage() {
       }));
 
     setFiles((previous) => [...previous, ...pdfFiles]);
+    setError("");
   };
 
   const removeFile = (id: string) => {
+    setMergedPdfBlob(null);
     setFiles((previous) => previous.filter((item) => item.id !== id));
   };
 
@@ -48,6 +57,8 @@ export default function MergePDFPage() {
     if (newIndex < 0 || newIndex >= files.length) return;
 
     const updatedFiles = [...files];
+    setMergedPdfBlob(null);
+
     [updatedFiles[index], updatedFiles[newIndex]] = [
       updatedFiles[newIndex],
       updatedFiles[index],
@@ -74,14 +85,13 @@ export default function MergePDFPage() {
       for (const item of files) {
         const pdfBytes = await item.file.arrayBuffer();
         const sourcePdf = await PDFDocument.load(pdfBytes);
+
         const copiedPages = await mergedPdf.copyPages(
           sourcePdf,
           sourcePdf.getPageIndices()
         );
 
-        copiedPages.forEach((page) => {
-          mergedPdf.addPage(page);
-        });
+        copiedPages.forEach((page) => mergedPdf.addPage(page));
       }
 
       const mergedBytes = await mergedPdf.save();
@@ -89,17 +99,7 @@ export default function MergePDFPage() {
         type: "application/pdf",
       });
 
-      const downloadUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-
-      link.href = downloadUrl;
-      link.download = "merged-document.pdf";
-
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      URL.revokeObjectURL(downloadUrl);
+      setMergedPdfBlob(blob);
     } catch (err) {
       console.error("PDF merge failed:", err);
 
@@ -111,149 +111,193 @@ export default function MergePDFPage() {
     }
   };
 
+  const downloadMergedPdf = () => {
+    if (!mergedPdfBlob) return;
+
+    const downloadUrl = URL.createObjectURL(mergedPdfBlob);
+    const link = document.createElement("a");
+
+    link.href = downloadUrl;
+    link.download = "merged-document.pdf";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+  };
+
   return (
     <>
       <SiteHeader />
 
-      <main className="min-h-screen bg-background px-5 pb-20 pt-10 sm:px-8">
-        <div className="mx-auto max-w-4xl">
-          <Link
-            href="/tools"
-            className="inline-flex items-center gap-2 text-sm text-muted hover:text-foreground"
-          >
-            <ArrowLeft size={16} />
-            All tools
-          </Link>
-
-          <div className="mt-10 text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-              Organize PDF
-            </span>
-
-            <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-5xl">
-              Merge PDF files
-            </h1>
-
-            <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-muted sm:text-base">
-              Combine multiple PDF documents into one. Arrange your files in
-              the order you want, then merge them securely in your browser.
-            </p>
-          </div>
-
-          <div className="mt-10">
-            <FileDropzone
-              accept=".pdf,application/pdf"
-              multiple
-              title="Drop your PDF files here"
-              description="Select two or more PDF documents to combine."
-              buttonLabel="Choose PDF files"
-              helperText="Your files stay on your device."
-              onFilesSelected={addFiles}
-            />
-          </div>
-
-          {files.length > 0 && (
-            <section className="mt-8">
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="font-semibold">Selected files</h2>
-                  <p className="mt-1 text-xs text-muted">
-                    {files.length} PDF {files.length === 1 ? "file" : "files"}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setFiles([])}
-                  className="text-xs font-medium text-muted hover:text-foreground"
-                >
-                  Clear all
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                {files.map((item, index) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4"
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-secondary">
-                      <FileText size={21} />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        {item.file.name}
-                      </p>
-                      <p className="mt-1 text-xs text-muted">
-                        {formatSize(item.file.size)}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => moveFile(index, -1)}
-                        disabled={index === 0}
-                        aria-label="Move file up"
-                        className="rounded-lg p-2 text-muted hover:bg-surface-secondary disabled:opacity-30"
-                      >
-                        <ArrowUp size={16} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => moveFile(index, 1)}
-                        disabled={index === files.length - 1}
-                        aria-label="Move file down"
-                        className="rounded-lg p-2 text-muted hover:bg-surface-secondary disabled:opacity-30"
-                      >
-                        <ArrowDown size={16} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => removeFile(item.id)}
-                        aria-label="Remove file"
-                        className="rounded-lg p-2 text-muted hover:bg-surface-secondary hover:text-red-500"
-                      >
-                        <X size={17} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+      <ToolWorkspace
+        category="Organize PDF"
+        title="Merge PDF files"
+        description="Combine multiple PDF documents into one. Arrange your files in the order you want, then merge them securely in your browser."
+        hasFiles={files.length > 0}
+        uploadPanel={
+          <FileDropzone
+            accept=".pdf,application/pdf"
+            multiple
+            title="Drop your PDF files here"
+            description="Select two or more PDF documents to combine."
+            buttonLabel="Choose PDF files"
+            helperText="Your files stay on your device."
+            onFilesSelected={addFiles}
+          />
+        }
+        filesPanel={
+          <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-surface p-5 sm:p-6">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 className="font-semibold">Your files</h2>
+                <p className="mt-1 text-xs text-muted">
+                  {files.length} PDF {files.length === 1 ? "file" : "files"}
+                </p>
               </div>
 
               <button
                 type="button"
-                onClick={handleMerge}
-                disabled={files.length < 2 || isMerging}
-                className="mt-6 w-full rounded-full bg-primary px-6 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => {
+                  setFiles([]);
+                  setMergedPdfBlob(null);
+                }}
+                className="text-xs font-medium text-muted transition-colors hover:text-foreground"
               >
-                {isMerging ? "Merging PDFs..." : "Merge PDF files"}
+                Clear all
               </button>
+            </div>
 
-              {error && (
-                <p className="mt-3 text-center text-sm text-red-500">
-                  {error}
-                </p>
-              )}
+            <div className="min-h-0 max-h-[40vh] flex-none space-y-3 overflow-y-auto overscroll-contain pr-2 lg:max-h-none lg:flex-1">
+              {files.map((item, index) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-2 rounded-xl border border-border bg-background p-3"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-secondary">
+                    <FileText size={19} />
+                  </div>
 
-              {files.length < 2 && (
-                <p className="mt-3 text-center text-xs text-muted">
-                  Add at least two PDF files to continue.
-                </p>
-              )}
-            </section>
-          )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {item.file.name}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      {formatSize(item.file.size)}
+                    </p>
+                  </div>
 
-          <div className="mt-10 flex items-center justify-center gap-2 text-xs text-muted">
+                  <div className="flex shrink-0 items-center">
+                    <button
+                      type="button"
+                      onClick={() => moveFile(index, -1)}
+                      disabled={index === 0}
+                      aria-label="Move file up"
+                      className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
+                    >
+                      <ArrowUp size={15} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => moveFile(index, 1)}
+                      disabled={index === files.length - 1}
+                      aria-label="Move file down"
+                      className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
+                    >
+                      <ArrowDown size={15} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => removeFile(item.id)}
+                      aria-label="Remove file"
+                      className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary hover:text-red-500"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <label className="mt-4 flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-muted transition-colors hover:border-primary hover:text-foreground">
+              <Plus size={16} />
+              Add more PDFs
+
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                className="hidden"
+                onChange={(event) => {
+                  addFiles(event.target.files!);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={handleMerge}
+              disabled={files.length < 2 || isMerging}
+              className="mt-5 w-full shrink-0 rounded-full bg-primary px-6 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {isMerging ? "Merging PDFs..." : "Merge PDF files"}
+            </button>
+
+            {mergedPdfBlob && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-border px-4 py-3 text-sm font-semibold transition-colors hover:bg-surface-secondary"
+                >
+                  <Eye size={17} />
+                  Preview PDF
+                </button>
+
+                <button
+                  type="button"
+                  onClick={downloadMergedPdf}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                >
+                  <Download size={17} />
+                  Download PDF
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <p className="mt-3 text-center text-sm text-red-500">
+                {error}
+              </p>
+            )}
+
+            {files.length < 2 && (
+              <p className="mt-3 text-center text-xs text-muted">
+                Add at least two PDF files to continue.
+              </p>
+            )}
+          </section>
+        }
+        bottomAd={<AdSlot placement="tool" />}
+        footer={
+          <>
             <ShieldCheck size={15} />
             Files are processed locally in your browser.
-          </div>
-        </div>
-      </main>
+          </>
+        }
+      />
+
+      {isPreviewOpen && mergedPdfBlob && (
+        <PdfPreview
+          pdfBlob={mergedPdfBlob}
+          onClose={() => setIsPreviewOpen(false)}
+          onDownload={downloadMergedPdf}
+        />
+      )}
     </>
   );
 }
