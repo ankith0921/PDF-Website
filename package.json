@@ -9,6 +9,8 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "docx-preview": "^0.4.1",
+    "html2pdf.js": "^0.14.0",
     "jszip": "^3.10.2",
     "lucide-react": "^1.87.0",
     "motion": "^14.14.0",

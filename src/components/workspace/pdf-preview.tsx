@@ -81,9 +81,13 @@ export default function PdfPreview({
   const [loading, setLoading] = useState(true);
   const [rendering, setRendering] = useState(false);
   const [error, setError] = useState("");
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth < 640 ? 0.5 : 1
+  );
   const [fitMode, setFitMode] = useState<FitMode>("custom");
-  const [thumbnailsOpen, setThumbnailsOpen] = useState(true);
+  const [thumbnailsOpen, setThumbnailsOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 768 : true
+  );
 
   const pagesRef = useRef<PageEntry[]>([]);
   const thumbnailsRef = useRef<ThumbnailEntry[]>([]);
@@ -125,8 +129,9 @@ export default function PdfPreview({
       const container = containerRef.current;
       if (!container) return customZoom;
 
-      const horizontalPad = 48;
-      const verticalPad = 48;
+      const isMobile = container.clientWidth < 640;
+      const horizontalPad = isMobile ? 24 : 48;
+      const verticalPad = isMobile ? 24 : 48;
       const availW = Math.max(160, container.clientWidth - horizontalPad);
       const availH = Math.max(160, container.clientHeight - verticalPad);
 
@@ -208,7 +213,7 @@ export default function PdfPreview({
 
   const resetZoom = () => {
     setFitMode("custom");
-    setZoom(1);
+    setZoom(typeof window !== "undefined" && window.innerWidth < 640 ? 0.5 : 1);
   };
 
   const selectFitWidth = () => {
@@ -346,7 +351,8 @@ export default function PdfPreview({
         if (cancelled) return;
 
         const viewport = page.getViewport({ scale: targetZoom });
-        const outputScale = window.devicePixelRatio || 1;
+        const maxDpr = window.innerWidth < 640 ? 2 : 3;
+        const outputScale = Math.min(window.devicePixelRatio || 1, maxDpr);
 
         const context = entry.canvas.getContext("2d");
         if (!context) throw new Error("Canvas context unavailable");
@@ -490,7 +496,7 @@ export default function PdfPreview({
 
           const wrapper = document.createElement("div");
           wrapper.className =
-            "relative mx-auto mb-6 flex shrink-0 items-center justify-center bg-surface";
+            "relative mx-auto mb-4 sm:mb-6 flex shrink-0 items-center justify-center bg-surface";
           wrapper.dataset.page = String(pageNumber);
           wrapper.style.width = `${displayWidth}px`;
           wrapper.style.height = `${displayHeight}px`;
@@ -574,7 +580,7 @@ export default function PdfPreview({
         const page = await pdf.getPage(thumb.pageNumber);
         if (cancelled) return;
 
-        const targetThumbWidth = 132;
+        const targetThumbWidth = window.innerWidth < 640 ? 96 : 132;
         const scale = targetThumbWidth / thumb.baseWidth;
         const viewport = page.getViewport({ scale });
         const outputScale = Math.min(window.devicePixelRatio || 1, 2);
@@ -647,7 +653,7 @@ export default function PdfPreview({
         if (cancelled) return;
 
         const baseViewport = page.getViewport({ scale: 1 });
-        const thumbWidth = 132;
+        const thumbWidth = window.innerWidth < 640 ? 96 : 132;
         const thumbHeight = Math.round(
           (baseViewport.height / baseViewport.width) * thumbWidth
         );
@@ -662,6 +668,9 @@ export default function PdfPreview({
 
         button.addEventListener("click", () => {
           scrollToPage(pageNumber);
+          if (window.innerWidth < 640) {
+            setThumbnailsOpen(false);
+          }
         });
 
         const canvas = document.createElement("canvas");
@@ -745,22 +754,22 @@ export default function PdfPreview({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 backdrop-blur-sm sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="PDF preview"
     >
-      <div className="flex h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl">
+      <div className="flex h-[95dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl sm:h-[92dvh]">
         {/* Header */}
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setThumbnailsOpen((prev) => !prev)}
               aria-pressed={thumbnailsOpen}
               aria-label="Toggle page thumbnails"
               title="Toggle page thumbnails"
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                 thumbnailsOpen
                   ? "border-primary/40 bg-primary/10 text-primary"
                   : "border-border bg-surface-secondary text-muted hover:text-foreground"
@@ -769,19 +778,19 @@ export default function PdfPreview({
               <PanelLeft size={18} />
             </button>
 
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-secondary">
+            <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-secondary sm:flex">
               <FileText size={18} />
             </div>
 
-            <div>
-              <h2 className="text-sm font-semibold">PDF Preview</h2>
-              <p className="text-xs text-muted">
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold">PDF Preview</h2>
+              <p className="truncate text-xs text-muted">
                 {numPages ? `${numPages} pages` : "Loading document..."}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Fit-to-Width & Fit-to-Page Presets */}
             <div className="flex items-center rounded-full border border-border p-0.5">
               <button
@@ -789,7 +798,7 @@ export default function PdfPreview({
                 onClick={selectFitWidth}
                 aria-pressed={fitMode === "fit-width"}
                 title="Fit to width"
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-medium transition-colors sm:px-2.5 ${
                   fitMode === "fit-width"
                     ? "bg-primary text-primary-foreground"
                     : "text-muted hover:bg-surface-secondary hover:text-foreground"
@@ -804,7 +813,7 @@ export default function PdfPreview({
                 onClick={selectFitPage}
                 aria-pressed={fitMode === "fit-page"}
                 title="Fit to page"
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-medium transition-colors sm:px-2.5 ${
                   fitMode === "fit-page"
                     ? "bg-primary text-primary-foreground"
                     : "text-muted hover:bg-surface-secondary hover:text-foreground"
@@ -823,16 +832,16 @@ export default function PdfPreview({
                 disabled={fitMode === "custom" && zoom <= MIN_ZOOM}
                 aria-label="Zoom out"
                 title="Zoom out"
-                className="rounded-l-full p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
+                className="rounded-l-full p-1.5 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30 sm:p-2"
               >
-                <ZoomOut size={17} />
+                <ZoomOut size={16} className="sm:h-[17px] sm:w-[17px]" />
               </button>
 
               <button
                 type="button"
                 onClick={resetZoom}
-                title="Reset zoom to 100%"
-                className="min-w-14 px-2 text-xs font-medium text-muted hover:text-foreground"
+                title="Reset zoom to default"
+                className="min-w-11 px-1.5 text-xs font-medium text-muted hover:text-foreground sm:min-w-14 sm:px-2"
               >
                 {displayPercentage}
               </button>
@@ -843,9 +852,9 @@ export default function PdfPreview({
                 disabled={fitMode === "custom" && zoom >= MAX_ZOOM}
                 aria-label="Zoom in"
                 title="Zoom in"
-                className="rounded-r-full p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
+                className="rounded-r-full p-1.5 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30 sm:p-2"
               >
-                <ZoomIn size={17} />
+                <ZoomIn size={16} className="sm:h-[17px] sm:w-[17px]" />
               </button>
             </div>
 
@@ -853,7 +862,7 @@ export default function PdfPreview({
               type="button"
               onClick={onClose}
               aria-label="Close preview"
-              className="rounded-full p-2 text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+              className="rounded-full p-1.5 text-muted transition-colors hover:bg-surface-secondary hover:text-foreground sm:p-2"
             >
               <X size={20} />
             </button>
@@ -861,26 +870,33 @@ export default function PdfPreview({
         </header>
 
         {/* Body: Collapsible Thumbnail Drawer + Main Scroll Area */}
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
           {thumbnailsOpen && (
-            <aside
-              aria-label="Page thumbnails"
-              className="flex w-44 shrink-0 flex-col border-r border-border bg-surface-secondary/30"
-            >
-              <div className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Page Previews
-              </div>
+            <>
               <div
-                ref={thumbnailsContainerRef}
-                className="flex flex-1 flex-col items-center gap-2 overflow-y-auto p-3"
+                onClick={() => setThumbnailsOpen(false)}
+                aria-hidden="true"
+                className="fixed inset-0 z-10 bg-black/30 sm:hidden"
               />
-            </aside>
+              <aside
+                aria-label="Page thumbnails"
+                className="relative z-20 flex w-32 shrink-0 flex-col border-r border-border bg-background sm:w-44 sm:bg-surface-secondary/30"
+              >
+                <div className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Page Previews
+                </div>
+                <div
+                  ref={thumbnailsContainerRef}
+                  className="flex flex-1 flex-col items-center gap-2 overflow-y-auto p-2 sm:p-3"
+                />
+              </aside>
+            </>
           )}
 
           {/* Main Preview Area */}
           <div
             ref={containerRef}
-            className="relative min-h-0 flex-1 overflow-auto bg-surface-secondary/50 p-4 sm:p-6"
+            className="relative min-h-0 flex-1 overflow-auto bg-surface-secondary/50 p-3 sm:p-6"
           >
             {loading && (
               <div className="flex h-full items-center justify-center gap-2 text-sm text-muted">
@@ -902,9 +918,9 @@ export default function PdfPreview({
         </div>
 
         {/* Footer controls */}
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-6">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
           {/* Page Jump, Step & Top/Bottom Controls */}
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={scrollToTop}
@@ -915,7 +931,7 @@ export default function PdfPreview({
               title={
                 numPages ? "Jump to first page (Page 1)" : "Scroll to top"
               }
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30 sm:px-2.5 sm:py-2"
             >
               <ArrowUpToLine size={16} />
               <span className="hidden md:inline">Top</span>
@@ -937,16 +953,16 @@ export default function PdfPreview({
                   ? `Previous page (Page ${currentPage - 1})`
                   : "Previous page"
               }
-              className="rounded-full border border-border p-2 text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30"
+              className="rounded-full border border-border p-1.5 text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30 sm:p-2"
             >
               <ChevronUp size={16} />
             </button>
 
             <form
               onSubmit={handlePageSubmit}
-              className="flex items-center gap-1.5 text-xs text-muted"
+              className="flex items-center gap-1 text-xs text-muted sm:gap-1.5"
             >
-              <span>Page</span>
+              <span className="hidden xs:inline sm:inline">Page</span>
               <input
                 ref={pageInputRef}
                 type="text"
@@ -956,9 +972,9 @@ export default function PdfPreview({
                 onBlur={() => setPageInput(String(currentPage))}
                 disabled={!numPages}
                 aria-label="Current page number"
-                className="w-12 rounded-md border border-border bg-background px-2 py-1 text-center text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-40"
+                className="w-11 rounded-md border border-border bg-background px-1.5 py-1 text-center text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-40 sm:w-12 sm:px-2"
               />
-              <span>{numPages ? `of ${numPages}` : ""}</span>
+              <span>{numPages ? `/ ${numPages}` : ""}</span>
             </form>
 
             <button
@@ -975,7 +991,7 @@ export default function PdfPreview({
                   ? `Next page (Page ${currentPage + 1})`
                   : "Next page"
               }
-              className="rounded-full border border-border p-2 text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30"
+              className="rounded-full border border-border p-1.5 text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30 sm:p-2"
             >
               <ChevronDown size={16} />
             </button>
@@ -996,7 +1012,7 @@ export default function PdfPreview({
                   ? `Jump to last page (Page ${numPages})`
                   : "Scroll to bottom"
               }
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:opacity-30 sm:px-2.5 sm:py-2"
             >
               <ArrowDownToLine size={16} />
               <span className="hidden md:inline">Bottom</span>
@@ -1007,10 +1023,11 @@ export default function PdfPreview({
             type="button"
             onClick={onDownload}
             disabled={!pdf}
-            className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-40 sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm"
           >
-            <Download size={16} />
-            Download PDF
+            <Download size={15} className="sm:h-4 sm:w-4" />
+            <span>Download</span>
+            <span className="hidden sm:inline">PDF</span>
           </button>
         </footer>
       </div>

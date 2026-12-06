@@ -14,7 +14,7 @@ interface ToolWorkspaceProps {
   footer?: ReactNode;
 }
 
-function Pdf3DProcessingVisual() {
+function Media3DProcessingVisual() {
   return (
     <div className="relative mt-4 flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border border-border/80 bg-surface/65 p-5 text-center">
       {/* Ambient radial glow */}
@@ -23,8 +23,8 @@ function Pdf3DProcessingVisual() {
         className="pointer-events-none absolute h-40 w-40 rounded-full bg-primary/12 blur-2xl"
       />
 
-      {/* 3D tilting & orbiting PDF sheets */}
-      <div className="relative flex h-36 w-44 scale-125 items-center justify-center [perspective:900px]">
+      {/* 3D tilting & orbiting media cards (Image, Document/File, PDF) */}
+      <div className="relative flex h-36 w-48 scale-115 items-center justify-center [perspective:900px] sm:scale-125">
         <motion.div
           animate={{
             rotateY: [-14, 14, -14],
@@ -35,40 +35,54 @@ function Pdf3DProcessingVisual() {
             repeat: Infinity,
             ease: "easeInOut",
           }}
-          className="relative flex h-28 w-36 items-center justify-center [transform-style:preserve-3d]"
+          className="relative flex h-28 w-40 items-center justify-center [transform-style:preserve-3d]"
         >
-          {/* Back-left 3D PDF page */}
+          {/* Back-left 3D Image card */}
           <motion.div
             aria-hidden="true"
             animate={{
-              x: [-22, -14, -22],
-              y: [4, -3, 4],
-              rotateZ: [-12, -7, -12],
-              translateZ: [-18, -10, -18],
+              x: [-30, -22, -30],
+              y: [3, -3, 3],
+              rotateZ: [-10, -6, -10],
+              translateZ: [-10, -4, -10],
             }}
             transition={{
               duration: 3.4,
               repeat: Infinity,
               ease: "easeInOut",
             }}
-            className="absolute h-20 w-16 rounded-xl border border-border/90 bg-surface-secondary/95 p-2 shadow-md"
+            className="absolute flex h-20 w-16 flex-col justify-between rounded-xl border border-border bg-surface-secondary p-2 shadow-md"
           >
-            <div className="h-1.5 w-8 rounded-full bg-muted/40" />
-            <div className="mt-2 h-1.5 w-10 rounded-full bg-muted/25" />
-            <div className="mt-1.5 h-1.5 w-7 rounded-full bg-muted/25" />
-            <span className="mt-4 inline-block rounded bg-muted/20 px-1 py-0.5 text-[8px] font-bold tracking-wider text-muted">
-              PDF
+            {/* Visible image preview graphic */}
+            <div className="flex h-10 w-full items-center justify-center rounded-lg border border-border/70 bg-background/80">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5 text-foreground/65"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <circle cx="8.5" cy="9" r="1.5" />
+                <path d="m21 15-5-5L5 20" />
+              </svg>
+            </div>
+
+            <span className="inline-block self-start rounded bg-foreground/10 px-1.5 py-0.5 text-[8px] font-bold tracking-wider text-foreground/75">
+              IMG
             </span>
           </motion.div>
 
-          {/* Back-right 3D PDF page */}
+          {/* Back-right 3D Generic File card */}
           <motion.div
             aria-hidden="true"
             animate={{
-              x: [22, 14, 22],
-              y: [-3, 5, -3],
-              rotateZ: [12, 7, 12],
-              translateZ: [-12, -22, -12],
+              x: [30, 22, 30],
+              y: [-3, 4, -3],
+              rotateZ: [10, 6, 10],
+              translateZ: [-10, -16, -10],
             }}
             transition={{
               duration: 3.4,
@@ -76,21 +90,27 @@ function Pdf3DProcessingVisual() {
               repeat: Infinity,
               ease: "easeInOut",
             }}
-            className="absolute h-20 w-16 rounded-xl border border-border/90 bg-surface-secondary/95 p-2 shadow-md"
+            className="absolute flex h-20 w-16 flex-col justify-between rounded-xl border border-border bg-surface-secondary p-2 shadow-md"
           >
-            <div className="h-1.5 w-9 rounded-full bg-muted/40" />
-            <div className="mt-2 h-1.5 w-7 rounded-full bg-muted/25" />
-            <div className="mt-1.5 h-1.5 w-10 rounded-full bg-muted/25" />
-            <span className="mt-4 inline-block rounded bg-muted/20 px-1 py-0.5 text-[8px] font-bold tracking-wider text-muted">
-              PDF
+            <div className="space-y-1.5 pt-0.5">
+              <div className="grid grid-cols-2 gap-1">
+                <div className="h-2.5 rounded-xs bg-foreground/20" />
+                <div className="h-2.5 rounded-xs bg-foreground/10" />
+              </div>
+              <div className="h-1.5 w-10 rounded-full bg-foreground/20" />
+              <div className="h-1.5 w-7 rounded-full bg-foreground/15" />
+            </div>
+
+            <span className="inline-block self-end rounded bg-foreground/10 px-1.5 py-0.5 text-[8px] font-bold tracking-wider text-foreground/75">
+              FILE
             </span>
           </motion.div>
 
-          {/* Front primary 3D PDF page with moving scan wave */}
+          {/* Front primary 3D PDF card with moving scan wave */}
           <motion.div
             animate={{
-              y: [-5, 5, -5],
-              translateZ: [18, 28, 18],
+              y: [-4, 4, -4],
+              translateZ: [18, 26, 18],
               rotateZ: [-2, 2, -2],
             }}
             transition={{
@@ -113,10 +133,10 @@ function Pdf3DProcessingVisual() {
             />
 
             <div>
-              <div className="h-1.5 w-10 rounded-full bg-primary/45" />
-              <div className="mt-2 h-1.5 w-12 rounded-full bg-muted/35" />
-              <div className="mt-1.5 h-1.5 w-8 rounded-full bg-muted/35" />
-              <div className="mt-1.5 h-1.5 w-11 rounded-full bg-muted/25" />
+              <div className="h-1.5 w-10 rounded-full bg-primary/50" />
+              <div className="mt-2 h-1.5 w-12 rounded-full bg-foreground/20" />
+              <div className="mt-1.5 h-1.5 w-8 rounded-full bg-foreground/20" />
+              <div className="mt-1.5 h-1.5 w-11 rounded-full bg-foreground/15" />
             </div>
 
             <div className="flex items-center justify-between">
@@ -128,7 +148,6 @@ function Pdf3DProcessingVisual() {
           </motion.div>
         </motion.div>
       </div>
-
     </div>
   );
 }
@@ -154,7 +173,7 @@ export default function ToolWorkspace({
       <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col">
         {hasFiles ? (
           <>
-            {/* Active workspace: heading & 3D PDF animation on left, files panel on right */}
+            {/* Active workspace: heading & 3D media animation on left, files panel on right */}
             <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
               <motion.section
                 layout
@@ -180,7 +199,7 @@ export default function ToolWorkspace({
                   )}
                 </header>
 
-                <Pdf3DProcessingVisual />
+                <Media3DProcessingVisual />
               </motion.section>
 
               {/* Expanded primary files & action workspace */}
@@ -200,7 +219,7 @@ export default function ToolWorkspace({
               </AnimatePresence>
             </div>
 
-            {/* Full-width advertisement below workspace (unchanged position) */}
+            {/* Full-width advertisement below workspace */}
             {bottomAd && (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
