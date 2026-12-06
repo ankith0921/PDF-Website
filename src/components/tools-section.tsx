@@ -2,6 +2,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import Link from "next/link";
 import {
   Combine,
   Scissors,
@@ -19,6 +20,7 @@ const tools = [
     description: "Combine multiple PDF files into one organised document.",
     icon: Combine,
     category: "ORGANIZE",
+    href: "/tools/merge",
   },
   {
     number: "02",
@@ -26,6 +28,7 @@ const tools = [
     description: "Separate pages or extract exactly what you need.",
     icon: Scissors,
     category: "ORGANIZE",
+    href: "/tools/split",
   },
   {
     number: "03",
@@ -98,6 +101,14 @@ export default function ToolsSection() {
                 }}
                 className="group relative flex min-h-[220px] flex-col overflow-hidden rounded-2xl border border-border bg-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:border-muted sm:p-7"
               >
+                {tool.href ? (
+                  <Link
+                    href={tool.href}
+                    aria-label={`Open ${tool.name}`}
+                    className="absolute inset-0 z-10 rounded-2xl"
+                  />
+                ) : null}
+
                 <div className="flex items-start justify-between">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-secondary transition-colors duration-300 group-hover:bg-primary">
                     <Icon size={21} strokeWidth={1.6} />

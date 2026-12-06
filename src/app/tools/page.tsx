@@ -3,6 +3,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { motion } from "motion/react";
+import Link from "next/link";
 import SiteHeader from "@/components/site-header";
 import AdSlot from "@/components/ads/ad-slot";
 import {
@@ -25,6 +26,7 @@ const tools = [
     category: "Organize",
     icon: Combine,
     available: true,
+    href: "/tools/merge",
   },
   {
     number: "02",
@@ -33,6 +35,7 @@ const tools = [
     category: "Organize",
     icon: Scissors,
     available: true,
+    href: "/tools/split",
   },
   {
     number: "03",
@@ -41,6 +44,7 @@ const tools = [
     category: "Optimize",
     icon: Minimize2,
     available: true,
+    href: undefined,
   },
   {
     number: "04",
@@ -49,6 +53,7 @@ const tools = [
     category: "Convert",
     icon: Image,
     available: true,
+    href: undefined,
   },
   {
     number: "05",
@@ -57,6 +62,7 @@ const tools = [
     category: "Convert",
     icon: FileImage,
     available: true,
+    href: undefined,
   },
   {
     number: "06",
@@ -65,6 +71,7 @@ const tools = [
     category: "Organize",
     icon: RotateCw,
     available: true,
+    href: undefined,
   },
 ];
 
@@ -237,6 +244,43 @@ export default function ToolsPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filteredTools.map((tool, index) => {
               const Icon = tool.icon;
+              const card = (
+                <motion.article
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.35, delay: index * 0.05 }}
+                  className="group flex h-full min-h-[190px] flex-col overflow-hidden rounded-2xl border border-border bg-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:border-muted sm:p-7"
+                >
+                  <div className="flex items-start justify-between">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-secondary transition-colors group-hover:bg-primary">
+                      <Icon size={21} strokeWidth={1.6} />
+                    </span>
+
+                    <span className="text-xs text-muted">{tool.number}</span>
+                  </div>
+
+                  <div className="mt-9">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
+                        {tool.category}
+                      </span>
+
+                      <ArrowUpRight
+                        size={17}
+                        className="text-muted transition-all group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-foreground"
+                      />
+                    </div>
+
+                    <h3 className="text-lg font-semibold tracking-tight">
+                      {tool.name}
+                    </h3>
+
+                    <p className="mt-2 max-w-xs text-sm leading-6 text-muted">
+                      {tool.description}
+                    </p>
+                  </div>
+                </motion.article>
+              );
 
               return (
                 <Fragment key={tool.number}>
@@ -247,41 +291,13 @@ export default function ToolsPage() {
                     </div>
                   )}
 
-                  <motion.article
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.35, delay: index * 0.05 }}
-                    className="group flex min-h-[190px] flex-col overflow-hidden rounded-2xl border border-border bg-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:border-muted sm:p-7"
-                  >
-                    <div className="flex items-start justify-between">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-secondary transition-colors group-hover:bg-primary">
-                        <Icon size={21} strokeWidth={1.6} />
-                      </span>
-
-                      <span className="text-xs text-muted">{tool.number}</span>
-                    </div>
-
-                    <div className="mt-9">
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
-                          {tool.category}
-                        </span>
-
-                        <ArrowUpRight
-                          size={17}
-                          className="text-muted transition-all group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-foreground"
-                        />
-                      </div>
-
-                      <h3 className="text-lg font-semibold tracking-tight">
-                        {tool.name}
-                      </h3>
-
-                      <p className="mt-2 max-w-xs text-sm leading-6 text-muted">
-                        {tool.description}
-                      </p>
-                    </div>
-                  </motion.article>
+                  {tool.href ? (
+                    <Link href={tool.href} className="block h-full">
+                      {card}
+                    </Link>
+                  ) : (
+                    card
+                  )}
                 </Fragment>
               );
             })}

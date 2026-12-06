@@ -95,7 +95,10 @@ export default function MergePDFPage() {
       }
 
       const mergedBytes = await mergedPdf.save();
-      const blob = new Blob([mergedBytes], {
+      const mergedArrayBuffer = new ArrayBuffer(mergedBytes.byteLength);
+      new Uint8Array(mergedArrayBuffer).set(mergedBytes);
+
+      const blob = new Blob([mergedArrayBuffer], {
         type: "application/pdf",
       });
 

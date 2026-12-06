@@ -29,11 +29,11 @@ export default function ToolWorkspace({
     <main
       className={
         hasFiles
-          ? "min-h-[calc(100dvh-76px)] overflow-visible bg-background px-5 pb-3 pt-4 sm:px-8 lg:h-[calc(100dvh-76px)] lg:min-h-0 lg:overflow-hidden"
-          : "min-h-[calc(100dvh-76px)] bg-background px-5 pb-12 pt-5 sm:px-8"
+          ? "min-h-[calc(100dvh-88px)] overflow-visible bg-background px-5 pb-3 pt-4 sm:px-8 lg:h-[calc(100dvh-88px)] lg:min-h-0 lg:overflow-hidden"
+          : "min-h-[calc(100dvh-88px)] bg-background px-5 pb-12 pt-5 sm:px-8"
       }
     >
-      <div className="mx-auto flex h-full max-w-6xl flex-col">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col">
 
         {hasFiles ? (
           <>
@@ -113,9 +113,19 @@ export default function ToolWorkspace({
               )}
             </header>
 
-            <div className="mx-auto max-w-3xl">
+            <div className="mx-auto w-full max-w-3xl">
               {uploadPanel}
             </div>
+
+            {bottomAd && (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mx-auto mt-6 w-full"
+              >
+                {bottomAd}
+              </motion.div>
+            )}
           </div>
         )}
       </div>
