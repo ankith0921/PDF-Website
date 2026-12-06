@@ -62,7 +62,7 @@ const tools = [
     category: "Convert",
     icon: FileImage,
     available: true,
-    href: undefined,
+    href: "/tools/jpg-to-pdf",
   },
   {
     number: "06",

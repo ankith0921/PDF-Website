@@ -52,6 +52,7 @@ const tools = [
     description: "Turn your images into a single PDF document.",
     icon: FileImage,
     category: "CONVERT",
+    href: "/tools/jpg-to-pdf",
   },
   {
     number: "06",
