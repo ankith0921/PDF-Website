@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import SiteHeader from "@/components/site-header";
 import AdSlot from "@/components/ads/ad-slot";
+import SiteFooter from "@/components/site-footer";
 import {
   ArrowUpRight,
   Combine,
@@ -14,6 +15,7 @@ import {
   Image,
   FileImage,
   RotateCw,
+  Hash,
   Search,
   X,
 } from "lucide-react";
@@ -71,11 +73,20 @@ const tools = [
     category: "Organize",
     icon: RotateCw,
     available: true,
-    href: undefined,
+    href: "/tools/rotate",
+  },
+  {
+    number: "07",
+    name: "Add Page Numbers",
+    description: "Add customizable page numbers to your PDF.",
+    category: "Edit",
+    icon: Hash,
+    available: true,
+    href: "/tools/add-page-numbers",
   },
 ];
 
-const categories = ["All", "Organize", "Convert", "Optimize"];
+const categories = ["All", "Organize", "Convert", "Optimize", "Edit"];
 
 export default function ToolsPage() {
   const [activeCategory, setActiveCategory] = useState("All");
@@ -101,7 +112,7 @@ export default function ToolsPage() {
       <main className="min-h-screen bg-background px-5 pb-20 pt-4 sm:px-8 sm:pt-5">
       <div className="mx-auto max-w-7xl">
         {/* Two-column introduction */}
-        <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end lg:gap-12">
+        <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-start lg:gap-12">
           {/* Left: Introduction */}
           <div className="max-w-2xl">
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-muted">
@@ -179,49 +190,6 @@ export default function ToolsPage() {
               )}
             </div>
 
-            {/* Popular tools */}
-            <div className="mt-5">
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
-                Popular tools
-              </p>
-
-              <div className="space-y-1">
-                {[
-                  { name: "Merge PDF", icon: Combine },
-                  { name: "Compress PDF", icon: Minimize2 },
-                  { name: "PDF to JPG", icon: Image },
-                ].map((item) => {
-                  const Icon = item.icon;
-
-                  return (
-                    <button
-                      key={item.name}
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery(item.name);
-                        setActiveCategory("All");
-                        document.getElementById("tool-results")?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        });
-                      }}
-                      className="group flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-surface"
-                    >
-                      <Icon size={17} className="text-muted" />
-
-                      <span className="flex-1 text-sm font-medium">
-                        {item.name}
-                      </span>
-
-                      <ArrowUpRight
-                        size={15}
-                        className="text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         </div>
 
@@ -290,6 +258,11 @@ export default function ToolsPage() {
                       <AdSlot placement="directory" />
                     </div>
                   )}
+                  {index === 6 && (
+                    <div className="col-span-full py-5">
+                      <AdSlot placement="directory" />
+                    </div>
+                  )}
 
                   {tool.href ? (
                     <Link href={tool.href} className="block h-full">
@@ -323,6 +296,7 @@ export default function ToolsPage() {
         )}
       </div>
       </main>
+      <SiteFooter />
     </>
   );
 }

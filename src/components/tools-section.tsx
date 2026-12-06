@@ -1,8 +1,10 @@
 
 "use client";
 
+import { Fragment } from "react";
 import { motion } from "motion/react";
 import Link from "next/link";
+import AdSlot from "@/components/ads/ad-slot";
 import {
   Combine,
   Scissors,
@@ -11,6 +13,7 @@ import {
   FileImage,
   RotateCw,
   ArrowUpRight,
+  ArrowRight,
 } from "lucide-react";
 
 const tools = [
@@ -60,6 +63,7 @@ const tools = [
     description: "Correct page orientation in just a few clicks.",
     icon: RotateCw,
     category: "ORGANIZE",
+    href: "/tools/rotate",
   },
 ];
 
@@ -71,13 +75,13 @@ export default function ToolsSection() {
         <div className="mb-12 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div>
             <p className="mb-4 text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-              THE TOOLKIT / 001
+              POPULAR TOOLS
             </p>
 
             <h2 className="max-w-xl text-3xl font-semibold tracking-[-0.04em] sm:text-4xl md:text-5xl">
-              Everything you need.
+              Popular tools.
               <br />
-              <span className="text-muted">Nothing you don't.</span>
+              <span className="text-muted">Made simple.</span>
             </h2>
           </div>
 
@@ -93,8 +97,8 @@ export default function ToolsSection() {
             const Icon = tool.icon;
 
             return (
+              <Fragment key={tool.number}>
               <motion.article
-                key={tool.number}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
@@ -143,8 +147,27 @@ export default function ToolsSection() {
                   </p>
                 </div>
               </motion.article>
+              {index === 2 && (
+                <div className="col-span-full py-5">
+                  <AdSlot placement="homepage" />
+                </div>
+              )}
+              </Fragment>
             );
           })}
+        </div>
+
+        <div className="mt-10 flex justify-center">
+          <Link
+            href="/tools"
+            className="group inline-flex items-center gap-3 rounded-full border border-border bg-surface px-6 py-3.5 text-sm font-semibold text-foreground transition-all duration-300 hover:border-primary hover:bg-surface-secondary"
+          >
+            Explore all tools
+            <ArrowRight
+              size={17}
+              className="transition-transform duration-300 group-hover:translate-x-1"
+            />
+          </Link>
         </div>
       </div>
     </section>

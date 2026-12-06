@@ -3,6 +3,7 @@ import SiteHeader from "@/components/site-header";
 import HeroSection from "@/components/hero-section";
 import ToolsSection from "@/components/tools-section";
 import AdSlot from "@/components/ads/ad-slot";
+import SiteFooter from "@/components/site-footer";
 
 export default function Home() {
   return (
@@ -18,6 +19,8 @@ export default function Home() {
 
         <ToolsSection />
       </main>
+
+      <SiteFooter />
     </>
   );
 }
