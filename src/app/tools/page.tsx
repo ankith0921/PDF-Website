@@ -53,7 +53,7 @@ const tools = [
     category: "Convert",
     icon: Image,
     available: true,
-    href: undefined,
+    href: "/tools/pdf-to-jpg",
   },
   {
     number: "05",

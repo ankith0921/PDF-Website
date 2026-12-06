@@ -177,7 +177,7 @@ export default function FileDropzone({
         handleFiles(event.dataTransfer.files);
       }}
       animate={{
-        scale: isJustLoaded ? [1.02, 0.995, 1] : isDragging ? 1.012 : 1,
+        scale: isJustLoaded ? [1.02, 1] : isDragging ? 1.012 : 1,
         borderColor:
           isJustLoaded || isDragging ? "var(--primary)" : "var(--border)",
       }}

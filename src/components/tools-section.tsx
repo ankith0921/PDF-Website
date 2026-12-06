@@ -44,6 +44,7 @@ const tools = [
     description: "Turn PDF pages into high-quality images.",
     icon: Image,
     category: "CONVERT",
+    href: "/tools/pdf-to-jpg",
   },
   {
     number: "05",

@@ -402,7 +402,7 @@ export default function SplitPDFPage() {
                 </button>
               )}
 
-              {showScrollHint && (
+              {showScrollHint && splitMode === "extract" && !resultBlob && (
                 <div className="sticky bottom-0 z-10 mt-4 flex justify-center bg-surface/95 py-3">
                   <div className="flex items-center gap-2 rounded-full border border-border bg-surface-secondary px-4 py-2 text-xs font-medium text-muted shadow-sm">
                     <ChevronDown size={15} className="animate-bounce" />
