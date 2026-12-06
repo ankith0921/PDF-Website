@@ -44,7 +44,7 @@ const tools = [
     category: "Optimize",
     icon: Minimize2,
     available: true,
-    href: undefined,
+    href: "/tools/compress",
   },
   {
     number: "04",

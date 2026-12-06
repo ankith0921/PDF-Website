@@ -36,6 +36,7 @@ const tools = [
     description: "Reduce document size while preserving readability.",
     icon: Minimize2,
     category: "OPTIMIZE",
+    href: "/tools/compress",
   },
   {
     number: "04",
