@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 
@@ -12,6 +13,21 @@ interface ToolWorkspaceProps {
   filesPanel?: ReactNode;
   bottomAd?: ReactNode;
   footer?: ReactNode;
+}
+
+const DESKTOP_QUERY = "(min-width: 1024px)";
+
+/** True on large screens. Used so only ONE ad unit is ever rendered (never a hidden copy). */
+function useIsDesktop(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(DESKTOP_QUERY);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(DESKTOP_QUERY).matches,
+    () => false
+  );
 }
 
 function Media3DProcessingVisual() {
@@ -162,6 +178,8 @@ export default function ToolWorkspace({
   bottomAd,
   footer,
 }: ToolWorkspaceProps) {
+  const isDesktop = useIsDesktop();
+
   return (
     <main
       className={
@@ -199,7 +217,16 @@ export default function ToolWorkspace({
                   )}
                 </header>
 
-                <Media3DProcessingVisual />
+                {isDesktop && bottomAd ? (
+                  /* Ad lives in the left column, away from the tool's buttons and drag area */
+                  <div className="mt-4 min-h-0 flex-1 overflow-hidden">
+                    <div className="h-full w-full [&>*]:h-full [&>*]:min-h-0">
+                      {bottomAd}
+                    </div>
+                  </div>
+                ) : (
+                  <Media3DProcessingVisual />
+                )}
               </motion.section>
 
               {/* Expanded primary files & action workspace */}
@@ -220,7 +247,7 @@ export default function ToolWorkspace({
             </div>
 
             {/* Full-width advertisement below workspace */}
-            {bottomAd && (
+            {bottomAd && !isDesktop && (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}

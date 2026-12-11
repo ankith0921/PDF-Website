@@ -13,7 +13,8 @@ import {
   Unlock,
   Stamp,
   Layers,
-  Trash2
+  Trash2,
+  PenLine,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -154,6 +155,15 @@ export const tools: Tool[] = [
     icon: Trash2,
     available: true,
     href: "/tools/delete-pages",
+  },
+  {
+    number: "15",
+    name: "Sign PDF",
+    description: "Add a handwritten, typed or uploaded signature to your PDF.",
+    category: "Edit",
+    icon: PenLine,
+    available: true,
+    href: "/tools/sign",
   },
 ];
 
