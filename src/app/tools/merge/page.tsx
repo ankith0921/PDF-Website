@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -6,9 +5,13 @@ import { PDFDocument } from "pdf-lib";
 import {
   ArrowUp,
   ArrowDown,
+  ArrowDownAZ,
+  AlertCircle,
   Download,
   Eye,
   FileText,
+  GripVertical,
+  Loader2,
   X,
   ShieldCheck,
   Plus,
@@ -20,97 +23,261 @@ import AdSlot from "@/components/ads/ad-slot";
 import PdfPreview from "@/components/workspace/pdf-preview";
 import ToolWorkspace from "@/components/workspace/tool-workspace";
 
+/* ------------------------------------------------------------------ */
+/* Types and helpers                                                   */
+/* ------------------------------------------------------------------ */
+
 interface PDFFile {
   id: string;
   file: File;
+  status: "loading" | "ready" | "error";
+  pageCount: number;
+  thumb: string | null;
+  error: string;
 }
+
+// crypto.randomUUID only exists on secure (https) pages
+const makeId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const isPdf = (file: File) =>
+  file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+const formatSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(1)} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Reads the page count and draws a small picture of page 1. */
+async function inspectPdf(
+  file: File
+): Promise<{ pageCount: number; thumb: string | null }> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+    "pdfjs-dist/build/pdf.worker.min.mjs",
+    import.meta.url
+  ).toString();
+
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+  });
+
+  try {
+    const doc = await task.promise;
+    let thumb: string | null = null;
+
+    try {
+      const page = await doc.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 120 / base.width });
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext("2d");
+
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // `canvas` is required by pdfjs 5+, `canvasContext` by older versions.
+        const params = {
+          canvas,
+          canvasContext: ctx,
+          viewport,
+        } as unknown as Parameters<typeof page.render>[0];
+
+        await page.render(params).promise;
+        thumb = canvas.toDataURL("image/jpeg", 0.75);
+      }
+      page.cleanup();
+    } catch {
+      // the picture is optional
+    }
+
+    return { pageCount: doc.numPages, thumb };
+  } finally {
+    await task.destroy();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 
 export default function MergePDFPage() {
   const [files, setFiles] = useState<PDFFile[]>([]);
   const [isMerging, setIsMerging] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [mergedPdfBlob, setMergedPdfBlob] = useState<Blob | null>(null);
+  const [mergedPages, setMergedPages] = useState(0);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-  const addFiles = (selectedFiles: FileList) => {
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+
+  // Any change to the list makes an earlier merge out of date.
+  const invalidateResult = () => {
     setMergedPdfBlob(null);
+    setIsPreviewOpen(false);
+  };
 
-    const pdfFiles = Array.from(selectedFiles)
-      .filter((file) => file.type === "application/pdf")
-      .map((file) => ({
-        id: crypto.randomUUID(),
-        file,
-      }));
+  const patchFile = (id: string, patch: Partial<PDFFile>) =>
+    setFiles((previous) =>
+      previous.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    );
 
-    setFiles((previous) => [...previous, ...pdfFiles]);
-    setError("");
+  const addFiles = (selectedFiles: FileList | null) => {
+    if (!selectedFiles) return;
+    invalidateResult();
+
+    const picked = Array.from(selectedFiles);
+    const pdfs = picked.filter(isPdf);
+    const skipped = picked.length - pdfs.length;
+
+    if (pdfs.length === 0) {
+      setError("Only PDF files can be merged. Please choose PDF files.");
+      return;
+    }
+
+    setError(
+      skipped > 0
+        ? `${plural(skipped, "file")} skipped because ${
+            skipped === 1 ? "it isn't a PDF" : "they aren't PDFs"
+          }.`
+        : ""
+    );
+
+    const items: PDFFile[] = pdfs.map((file) => ({
+      id: makeId(),
+      file,
+      status: "loading",
+      pageCount: 0,
+      thumb: null,
+      error: "",
+    }));
+
+    setFiles((previous) => [...previous, ...items]);
+
+    // Read each file one after another so big batches don't freeze the tab.
+    void (async () => {
+      for (const item of items) {
+        try {
+          const info = await inspectPdf(item.file);
+          patchFile(item.id, { status: "ready", ...info });
+        } catch (err) {
+          const isPassword =
+            err instanceof Error && err.name === "PasswordException";
+          patchFile(item.id, {
+            status: "error",
+            error: isPassword
+              ? "Password protected. Remove the password first."
+              : "Can't be read. The file may be damaged.",
+          });
+        }
+      }
+    })();
   };
 
   const removeFile = (id: string) => {
-    setMergedPdfBlob(null);
+    invalidateResult();
     setFiles((previous) => previous.filter((item) => item.id !== id));
   };
 
-  const moveFile = (index: number, direction: -1 | 1) => {
-    const newIndex = index + direction;
-
-    if (newIndex < 0 || newIndex >= files.length) return;
-
-    const updatedFiles = [...files];
-    setMergedPdfBlob(null);
-
-    [updatedFiles[index], updatedFiles[newIndex]] = [
-      updatedFiles[newIndex],
-      updatedFiles[index],
-    ];
-
-    setFiles(updatedFiles);
+  const clearAll = () => {
+    invalidateResult();
+    setFiles([]);
+    setError("");
   };
 
-  const formatSize = (bytes: number) => {
-    return bytes < 1024 * 1024
-      ? `${(bytes / 1024).toFixed(1)} KB`
-      : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  const moveTo = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= files.length) return;
+    invalidateResult();
+
+    const updated = [...files];
+    const [moved] = updated.splice(from, 1);
+    updated.splice(to, 0, moved);
+    setFiles(updated);
   };
+
+  const sortByName = () => {
+    invalidateResult();
+    setFiles((previous) =>
+      [...previous].sort((a, b) =>
+        a.file.name.localeCompare(b.file.name, undefined, {
+          numeric: true,
+          sensitivity: "base",
+        })
+      )
+    );
+  };
+
+  const readyFiles = files.filter((item) => item.status === "ready");
+  const isReading = files.some((item) => item.status === "loading");
+  const hasProblem = files.some((item) => item.status === "error");
+  const totalPages = readyFiles.reduce((sum, item) => sum + item.pageCount, 0);
+  const totalSize = files.reduce((sum, item) => sum + item.file.size, 0);
+
+  const canMerge =
+    files.length >= 2 && !isReading && !hasProblem && !isMerging;
 
   const handleMerge = async () => {
-    if (files.length < 2 || isMerging) return;
+    if (!canMerge) return;
 
     setIsMerging(true);
     setError("");
+    invalidateResult();
+
+    let currentName = "";
 
     try {
       const mergedPdf = await PDFDocument.create();
 
-      for (const item of files) {
-        const pdfBytes = await item.file.arrayBuffer();
-        const sourcePdf = await PDFDocument.load(pdfBytes);
+      for (let i = 0; i < files.length; i++) {
+        const item = files[i];
+        currentName = item.file.name;
+        setProgress(`Merging ${i + 1} of ${files.length}...`);
 
+        // let the progress text paint before the heavy work
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        const sourcePdf = await PDFDocument.load(
+          await item.file.arrayBuffer()
+        );
         const copiedPages = await mergedPdf.copyPages(
           sourcePdf,
           sourcePdf.getPageIndices()
         );
-
         copiedPages.forEach((page) => mergedPdf.addPage(page));
       }
+
+      setProgress("Saving...");
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       const mergedBytes = await mergedPdf.save();
       const mergedArrayBuffer = new ArrayBuffer(mergedBytes.byteLength);
       new Uint8Array(mergedArrayBuffer).set(mergedBytes);
 
-      const blob = new Blob([mergedArrayBuffer], {
-        type: "application/pdf",
-      });
-
-      setMergedPdfBlob(blob);
+      setMergedPages(mergedPdf.getPageCount());
+      setMergedPdfBlob(
+        new Blob([mergedArrayBuffer], { type: "application/pdf" })
+      );
     } catch (err) {
       console.error("PDF merge failed:", err);
 
       setError(
-        "Unable to merge these PDF files. Please check that they are valid and not password-protected."
+        currentName
+          ? `Couldn't merge "${currentName}". It may be damaged or password-protected.`
+          : "Unable to merge these PDF files. Please check that they are valid."
       );
     } finally {
       setIsMerging(false);
+      setProgress("");
     }
   };
 
@@ -129,6 +296,14 @@ export default function MergePDFPage() {
 
     setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
   };
+
+  const hint = isReading
+    ? "Reading your files..."
+    : hasProblem
+    ? "Remove the files marked in red to continue."
+    : files.length < 2
+    ? "Add at least two PDF files to continue."
+    : "";
 
   return (
     <>
@@ -152,51 +327,124 @@ export default function MergePDFPage() {
         }
         filesPanel={
           <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-surface p-5 sm:p-6">
-            <div className="mb-5 flex items-center justify-between">
+            <div className="mb-5 flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-semibold">Your files</h2>
                 <p className="mt-1 text-xs text-muted">
-                  {files.length} PDF {files.length === 1 ? "file" : "files"}
+                  {plural(files.length, "PDF file")}
+                  {totalPages > 0 && ` · ${plural(totalPages, "page")}`}
+                  {` · ${formatSize(totalSize)}`}
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setFiles([]);
-                  setMergedPdfBlob(null);
-                }}
-                className="text-xs font-medium text-muted transition-colors hover:text-foreground"
-              >
-                Clear all
-              </button>
+              <div className="flex shrink-0 items-center gap-4">
+                {files.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={sortByName}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
+                  >
+                    <ArrowDownAZ size={14} />
+                    Sort by name
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="text-xs font-medium text-muted transition-colors hover:text-foreground"
+                >
+                  Clear all
+                </button>
+              </div>
             </div>
 
             <div className="min-h-0 max-h-[40vh] flex-none space-y-3 overflow-y-auto overscroll-contain pr-2 lg:max-h-none lg:flex-1">
               {files.map((item, index) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-2 rounded-xl border border-border bg-background p-3"
+                  draggable
+                  onDragStart={(event) => {
+                    setDragId(item.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", item.id);
+                  }}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (overId !== item.id) setOverId(item.id);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const from = files.findIndex((f) => f.id === dragId);
+                    moveTo(from, index);
+                    setDragId(null);
+                    setOverId(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setOverId(null);
+                  }}
+                  className={`flex items-center gap-3 rounded-xl border bg-background p-3 transition ${
+                    item.status === "error"
+                      ? "border-red-500/40 bg-red-500/5"
+                      : overId === item.id && dragId && dragId !== item.id
+                      ? "border-primary"
+                      : "border-border"
+                  } ${dragId === item.id ? "opacity-40" : ""}`}
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-secondary">
-                    <FileText size={19} />
+                  <GripVertical
+                    size={16}
+                    className="hidden shrink-0 cursor-grab text-muted sm:block"
+                    aria-hidden
+                  />
+
+                  {/* first-page picture with order number */}
+                  <div className="relative flex h-14 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-secondary">
+                    {item.thumb ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.thumb}
+                        alt=""
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : item.status === "loading" ? (
+                      <Loader2 size={16} className="animate-spin text-muted" />
+                    ) : (
+                      <FileText size={18} className="text-muted" />
+                    )}
+
+                    <span className="absolute left-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground shadow-sm">
+                      {index + 1}
+                    </span>
                   </div>
 
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
                       {item.file.name}
                     </p>
-                    <p className="mt-1 text-xs text-muted">
-                      {formatSize(item.file.size)}
-                    </p>
+
+                    {item.status === "error" ? (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-red-600">
+                        <AlertCircle size={12} className="shrink-0" />
+                        {item.error}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted">
+                        {item.status === "ready"
+                          ? `${plural(item.pageCount, "page")} · `
+                          : ""}
+                        {formatSize(item.file.size)}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center">
                     <button
                       type="button"
-                      onClick={() => moveFile(index, -1)}
+                      onClick={() => moveTo(index, index - 1)}
                       disabled={index === 0}
-                      aria-label="Move file up"
+                      aria-label={`Move ${item.file.name} up`}
                       className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
                     >
                       <ArrowUp size={15} />
@@ -204,9 +452,9 @@ export default function MergePDFPage() {
 
                     <button
                       type="button"
-                      onClick={() => moveFile(index, 1)}
+                      onClick={() => moveTo(index, index + 1)}
                       disabled={index === files.length - 1}
-                      aria-label="Move file down"
+                      aria-label={`Move ${item.file.name} down`}
                       className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
                     >
                       <ArrowDown size={15} />
@@ -215,7 +463,7 @@ export default function MergePDFPage() {
                     <button
                       type="button"
                       onClick={() => removeFile(item.id)}
-                      aria-label="Remove file"
+                      aria-label={`Remove ${item.file.name}`}
                       className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary hover:text-red-500"
                     >
                       <X size={16} />
@@ -235,52 +483,59 @@ export default function MergePDFPage() {
                 multiple
                 className="hidden"
                 onChange={(event) => {
-                  addFiles(event.target.files!);
+                  addFiles(event.target.files);
                   event.target.value = "";
                 }}
               />
             </label>
 
-            <button
-              type="button"
-              onClick={handleMerge}
-              disabled={files.length < 2 || isMerging}
-              className="mt-5 w-full shrink-0 rounded-full bg-primary px-6 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {isMerging ? "Merging PDFs..." : "Merge PDF files"}
-            </button>
+            {mergedPdfBlob ? (
+              <div className="mt-5 shrink-0 space-y-3">
+                <p className="text-center text-xs text-muted">
+                  Merged into one PDF · {plural(mergedPages, "page")} ·{" "}
+                  {formatSize(mergedPdfBlob.size)}
+                </p>
 
-            {mergedPdfBlob && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsPreviewOpen(true)}
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-border px-4 py-3 text-sm font-semibold transition-colors hover:bg-surface-secondary"
-                >
-                  <Eye size={17} />
-                  Preview PDF
-                </button>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsPreviewOpen(true)}
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-border px-4 py-4 text-sm font-semibold transition-colors hover:bg-surface-secondary"
+                  >
+                    <Eye size={17} />
+                    Preview PDF
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={downloadMergedPdf}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-                >
-                  <Download size={17} />
-                  Download PDF
-                </button>
+                  <button
+                    type="button"
+                    onClick={downloadMergedPdf}
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                  >
+                    <Download size={17} />
+                    Download PDF
+                  </button>
+                </div>
               </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleMerge}
+                disabled={!canMerge}
+                className="mt-5 w-full shrink-0 rounded-full bg-primary px-6 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {isMerging ? progress || "Merging PDFs..." : "Merge PDF files"}
+              </button>
             )}
 
             {error && (
-              <p className="mt-3 text-center text-sm text-red-500">
+              <p className="mt-3 shrink-0 text-center text-sm text-red-500">
                 {error}
               </p>
             )}
 
-            {files.length < 2 && (
-              <p className="mt-3 text-center text-xs text-muted">
-                Add at least two PDF files to continue.
+            {!mergedPdfBlob && hint && (
+              <p className="mt-3 shrink-0 text-center text-xs text-muted">
+                {hint}
               </p>
             )}
           </section>
