@@ -1,12 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { PDFDocument } from "pdf-lib";
-import * as pdfjsLib from "pdfjs-dist";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
   closestCenter,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   KeyboardSensor,
   useSensor,
   useSensors,
@@ -17,16 +24,24 @@ import {
   sortableKeyboardCoordinates,
   rectSortingStrategy,
   arrayMove,
+  useSortable,
 } from "@dnd-kit/sortable";
-import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
 import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
   Download,
   Eye,
+  GripVertical,
+  Info,
+  LoaderCircle,
+  Rows3,
+  RotateCcw,
   ShieldCheck,
   X,
 } from "lucide-react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import SiteHeader from "@/components/site-header";
 import FileDropzone from "@/components/upload/file-dropzone";
@@ -34,13 +49,54 @@ import ToolWorkspace from "@/components/workspace/tool-workspace";
 import PdfPreview from "@/components/workspace/pdf-preview";
 import AdSlot from "@/components/ads/ad-slot";
 
-interface PDFPage {
-  id: number;
-  originalPageNumber: number;
-  thumbnail: string;
+import { reorderPdf } from "./rearrange-engine";
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+const isPdf = (file: File) =>
+  file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+const formatSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(1)} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+
+const plural = (count: number, word: string) =>
+  `${count} ${count === 1 ? word : `${word}s`}`;
+
+function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(query).matches,
+    () => false
+  );
 }
 
-function SortablePage({ page }: { page: PDFPage }) {
+/* ------------------------------------------------------------------ */
+/* One page card                                                       */
+/* ------------------------------------------------------------------ */
+
+function PageCard({
+  pageNumber,
+  position,
+  total,
+  getThumb,
+  onMove,
+  disabled,
+}: {
+  pageNumber: number; // the page's number in the original PDF
+  position: number; // where it sits now (1-based)
+  total: number;
+  getThumb: (pageNumber: number) => Promise<string>;
+  onMove: (from: number, to: number) => void;
+  disabled: boolean;
+}) {
   const {
     attributes,
     listeners,
@@ -48,212 +104,450 @@ function SortablePage({ page }: { page: PDFPage }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: page.id });
+  } = useSortable({ id: pageNumber, disabled });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
+  const thumbRef = useRef<HTMLDivElement | null>(null);
+  const [src, setSrc] = useState<string | null>(null);
+
+  // Only draw the thumbnail once its card scrolls into view.
+  useEffect(() => {
+    const el = thumbRef.current;
+    if (!el || src) return;
+
+    let cancelled = false;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        observer.disconnect();
+        getThumb(pageNumber)
+          .then((url) => {
+            if (!cancelled) setSrc(url);
+          })
+          .catch(() => {});
+      },
+      { rootMargin: "200px" }
+    );
+
+    observer.observe(el);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [getThumb, pageNumber, src]);
+
+  const moved = position !== pageNumber;
 
   return (
     <div
       ref={setNodeRef}
-      style={style}
-      className="flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-3"
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        zIndex: isDragging ? 20 : undefined,
+      }}
+      className={`relative flex flex-col gap-2 rounded-2xl border bg-surface p-2.5 sm:p-3 ${
+        isDragging
+          ? "border-primary opacity-80 shadow-xl"
+          : moved
+          ? "border-primary/60"
+          : "border-border"
+      }`}
     >
-      <div className="flex w-full items-center justify-between">
-        <span className="text-xs font-semibold text-muted">
-          Page {page.originalPageNumber}
-        </span>
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${
+              moved
+                ? "bg-primary text-primary-foreground"
+                : "bg-surface-secondary text-foreground"
+            }`}
+            aria-label={`Now page ${position}`}
+          >
+            {position}
+          </span>
+          {moved && (
+            <span className="truncate text-[11px] text-muted">
+              was {pageNumber}
+            </span>
+          )}
+        </div>
 
         <button
           type="button"
           {...attributes}
           {...listeners}
-          aria-label={`Drag page ${page.originalPageNumber}`}
-          className="cursor-grab touch-none rounded-lg p-2 text-muted hover:bg-surface-secondary active:cursor-grabbing"
+          aria-label={`Drag page ${pageNumber}. Currently position ${position}`}
+          className="flex h-9 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground active:cursor-grabbing"
         >
-          <GripVertical size={19} />
+          <GripVertical size={18} />
         </button>
       </div>
 
-      <img
-        src={page.thumbnail}
-        alt={`Page ${page.originalPageNumber}`}
-        className="h-52 w-full rounded-lg border border-border bg-white object-contain"
-      />
+      {/* The picture can be dragged too, so a whole card works as a handle. */}
+      <div
+        ref={thumbRef}
+        {...listeners}
+        className="relative aspect-[3/4] w-full cursor-grab overflow-hidden rounded-lg border border-border bg-white active:cursor-grabbing"
+      >
+        {src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt={`Page ${pageNumber}`}
+            draggable={false}
+            className="h-full w-full select-none object-contain"
+          />
+        ) : (
+          <div className="h-full w-full animate-pulse bg-border/40" />
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => onMove(position - 1, position - 2)}
+          disabled={position === 1 || disabled}
+          aria-label={`Move page ${pageNumber} earlier`}
+          className="flex min-h-10 touch-manipulation items-center justify-center rounded-lg border border-border text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+        >
+          <ArrowLeft size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onMove(position - 1, position)}
+          disabled={position === total || disabled}
+          aria-label={`Move page ${pageNumber} later`}
+          className="flex min-h-10 touch-manipulation items-center justify-center rounded-lg border border-border text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+        >
+          <ArrowRight size={16} />
+        </button>
+      </div>
     </div>
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
+
 export default function RearrangePDFPage() {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [pages, setPages] = useState<PDFPage[]>([]);
   const [pageCount, setPageCount] = useState(0);
+  // The original page numbers, in their current order.
+  const [order, setOrder] = useState<number[]>([]);
+
+  const [isLoading, setIsLoading] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
+  const isPhone = useMediaQuery("(max-width: 639px)");
+
+  const loadCounter = useRef(0);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pdfDoc = useRef<PDFDocumentProxy | null>(null);
+  const thumbCache = useRef(new Map<number, string>());
+
+  const showNotice = (message: string) => {
+    setNotice(message);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(""), 5000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    };
+  }, []);
+
+  // Free the PDF held for thumbnails when the page closes.
+  useEffect(() => {
+    return () => {
+      const doc = pdfDoc.current;
+      pdfDoc.current = null;
+      doc?.loadingTask.destroy();
+    };
+  }, []);
+
+  // Keep the end of the page clear of the fixed action bar on phones.
+  useEffect(() => {
+    if (!isPhone || !pdfFile) return;
+
+    const previous = document.body.style.paddingBottom;
+    document.body.style.paddingBottom = "150px";
+    return () => {
+      document.body.style.paddingBottom = previous;
+    };
+  }, [isPhone, pdfFile]);
+
+  /* ---------- drag, touch and keyboard ---------- */
+
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // A short press starts a drag on touch screens, so scrolling still works.
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 220, tolerance: 8 },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
 
-  const handleFileSelected = async (files: FileList) => {
-    const file = files[0];
-    if (!file) return;
+  const changeOrder = useCallback((next: number[]) => {
+    setOrder(next);
+    setResultBlob(null);
+    setIsPreviewOpen(false);
+    setError("");
+  }, []);
 
-    if (file.type !== "application/pdf") {
-      setError("Please select a valid PDF file.");
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const from = order.indexOf(Number(active.id));
+    const to = order.indexOf(Number(over.id));
+    if (from < 0 || to < 0) return;
+
+    changeOrder(arrayMove(order, from, to));
+  };
+
+  const movePage = useCallback(
+    (from: number, to: number) => {
+      if (to < 0 || to >= order.length || from === to) return;
+      changeOrder(arrayMove(order, from, to));
+    },
+    [order, changeOrder]
+  );
+
+  const originalOrder = useMemo(
+    () => Array.from({ length: pageCount }, (_, i) => i + 1),
+    [pageCount]
+  );
+  const movedCount = order.filter((n, i) => n !== i + 1).length;
+  const isChanged = movedCount > 0;
+
+  /* ---------- thumbnails ---------- */
+
+  const getThumb = useCallback(async (pageNumber: number) => {
+    const cached = thumbCache.current.get(pageNumber);
+    if (cached) return cached;
+
+    const doc = pdfDoc.current;
+    if (!doc) throw new Error("No document");
+
+    const page = await doc.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: 260 / base.width });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("No canvas");
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // `canvas` is required by pdfjs 5+, `canvasContext` by older versions.
+    const params = {
+      canvas,
+      canvasContext: ctx,
+      viewport,
+    } as unknown as Parameters<typeof page.render>[0];
+    await page.render(params).promise;
+    page.cleanup();
+
+    const url = canvas.toDataURL("image/jpeg", 0.75);
+    thumbCache.current.set(pageNumber, url);
+    return url;
+  }, []);
+
+  /* ---------- actions ---------- */
+
+  const resetFile = () => {
+    loadCounter.current += 1;
+    const doc = pdfDoc.current;
+    pdfDoc.current = null;
+    doc?.loadingTask.destroy();
+    thumbCache.current.clear();
+
+    setPdfFile(null);
+    setPageCount(0);
+    setOrder([]);
+    setResultBlob(null);
+    setIsPreviewOpen(false);
+    setError("");
+  };
+
+  const handleFileSelected = async (files: FileList) => {
+    const file = Array.from(files).find(isPdf);
+
+    if (!file) {
+      showNotice("Please select a PDF file.");
       return;
     }
 
-    setIsProcessing(true);
+    const id = ++loadCounter.current;
+    setIsLoading(true);
     setError("");
-    setPages([]);
-    setResultBlob(null);
-    setPdfFile(null);
 
     try {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+      const pdfjs = await import("pdfjs-dist");
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL(
         "pdfjs-dist/build/pdf.worker.min.mjs",
         import.meta.url
       ).toString();
 
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({
-        data: new Uint8Array(arrayBuffer),
-      }).promise;
+      const data = new Uint8Array(await file.arrayBuffer());
+      const task = pdfjs.getDocument({ data });
 
-      const thumbnails: PDFPage[] = [];
-
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const viewport = page.getViewport({ scale: 0.3 });
-
-        const canvas = document.createElement("canvas");
-        const context = canvas.getContext("2d");
-
-        if (!context) {
-          throw new Error("Could not create page thumbnail.");
-        }
-
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-
-        await page.render({
-          canvas,
-          canvasContext: context,
-          viewport,
-        }).promise;
-
-        thumbnails.push({
-          id: i,
-          originalPageNumber: i,
-          thumbnail: canvas.toDataURL("image/jpeg", 0.75),
-        });
+      let doc: PDFDocumentProxy;
+      try {
+        doc = await task.promise;
+      } catch (err) {
+        task.destroy();
+        throw err;
       }
 
+      if (loadCounter.current !== id) {
+        task.destroy();
+        return;
+      }
+
+      const previous = pdfDoc.current;
+      pdfDoc.current = doc;
+      previous?.loadingTask.destroy();
+      thumbCache.current.clear();
+
       setPdfFile(file);
-      setPageCount(pdf.numPages);
-      setPages(thumbnails);
+      setPageCount(doc.numPages);
+      setOrder(Array.from({ length: doc.numPages }, (_, i) => i + 1));
+      setResultBlob(null);
+      setIsPreviewOpen(false);
     } catch (err) {
-      console.error(err);
-      setError("Unable to load this PDF. Please try another file.");
+      if (loadCounter.current !== id) return;
+      const name = err instanceof Error ? err.name : "";
+      showNotice(
+        name === "PasswordException"
+          ? "This PDF is password-protected. Remove the password first."
+          : "This file can't be read. It may be damaged."
+      );
     } finally {
-      setIsProcessing(false);
+      if (loadCounter.current === id) setIsLoading(false);
     }
   };
 
   const handleRearrange = async () => {
-    if (!pdfFile || pages.length === 0) return;
+    if (!pdfFile || !isChanged || isProcessing) return;
 
     setIsProcessing(true);
     setError("");
     setResultBlob(null);
 
     try {
-      const sourceBytes = await pdfFile.arrayBuffer();
-      const sourcePdf = await PDFDocument.load(sourceBytes);
-      const newPdf = await PDFDocument.create();
+      const bytes = await reorderPdf(await pdfFile.arrayBuffer(), order);
 
-      const orderedPageIndices = pages.map(
-        (page) => page.originalPageNumber - 1
-      );
+      const buffer = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(buffer).set(bytes);
 
-      const copiedPages = await newPdf.copyPages(
-        sourcePdf,
-        orderedPageIndices
-      );
-
-      copiedPages.forEach((page) => {
-        newPdf.addPage(page);
-      });
-
-      const outputBytes = await newPdf.save();
-      const outputBuffer = new ArrayBuffer(outputBytes.byteLength);
-      new Uint8Array(outputBuffer).set(outputBytes);
-
-      const blob = new Blob([outputBuffer], {
-        type: "application/pdf",
-      });
-
-      setResultBlob(blob);
+      setResultBlob(new Blob([buffer], { type: "application/pdf" }));
     } catch (err) {
-      console.error(err);
-      setError("Unable to rearrange this PDF. Please try another file.");
+      console.error("Rearrange failed:", err);
+      setError("Couldn't save the new page order. Please try another file.");
     } finally {
       setIsProcessing(false);
     }
-  };
-
-  const handlePreview = () => {
-    if (!resultBlob) return;
-    setIsPreviewOpen(true);
   };
 
   const handleDownload = () => {
     if (!resultBlob) return;
 
+    const baseName = pdfFile?.name.replace(/\.pdf$/i, "") || "document";
+
     const downloadUrl = URL.createObjectURL(resultBlob);
     const link = document.createElement("a");
 
     link.href = downloadUrl;
-    link.download = "rearranged-document.pdf";
+    link.download = `${baseName}-rearranged.pdf`;
 
     document.body.appendChild(link);
     link.click();
     link.remove();
 
-    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1500);
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
+  /* ---------- shared UI ---------- */
 
-    if (!over || active.id === over.id) return;
+  const actions = (
+    <div className="space-y-2">
+      {error && (
+        <p role="alert" className="text-center text-sm text-red-500">
+          {error}
+        </p>
+      )}
 
-    setPages((currentPages) => {
-      const oldIndex = currentPages.findIndex(
-        (page) => page.id === active.id
-      );
-      const newIndex = currentPages.findIndex(
-        (page) => page.id === over.id
-      );
+      {resultBlob ? (
+        <>
+          <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted">
+            <Check size={13} className="shrink-0 text-primary" />
+            {plural(pageCount, "page")} in the new order ·{" "}
+            {formatSize(resultBlob.size)}
+          </p>
 
-      return arrayMove(currentPages, oldIndex, newIndex);
-    });
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setIsPreviewOpen(true)}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-3 text-sm font-semibold transition-colors hover:bg-surface-secondary"
+            >
+              <Eye size={17} />
+              Preview PDF
+            </button>
 
-    setResultBlob(null);
-  };
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+            >
+              <Download size={17} />
+              Download PDF
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={resetFile}
+            className="min-h-10 w-full text-sm font-medium text-muted transition-colors hover:text-foreground"
+          >
+            Rearrange another PDF
+          </button>
+        </>
+      ) : (
+        <>
+          {!isChanged && !isProcessing && (
+            <p className="text-center text-xs text-muted">
+              Drag pages, or use the arrows, to change their order.
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleRearrange}
+            disabled={!isChanged || isProcessing}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isProcessing && <LoaderCircle size={18} className="animate-spin" />}
+            {isProcessing ? "Saving PDF..." : "Save new page order"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+
+  /* ---------- render ---------- */
 
   return (
     <>
@@ -263,101 +557,103 @@ export default function RearrangePDFPage() {
         category="Organize PDF"
         title="Rearrange PDF pages"
         description="Reorder your PDF pages easily. Drag and drop pages into your preferred order, then download the updated document."
-        hasFiles={pages.length > 0}
+        hasFiles={Boolean(pdfFile)}
         uploadPanel={
           <FileDropzone
             accept=".pdf,application/pdf"
+            multiple={false}
             title="Drop your PDF here"
-            description="Select a PDF to view and rearrange its pages."
+            description={
+              isLoading
+                ? "Reading your PDF..."
+                : "Select a PDF to view and rearrange its pages."
+            }
             buttonLabel="Choose PDF file"
             helperText="Your file stays on your device."
             onFilesSelected={handleFileSelected}
           />
         }
         filesPanel={
-          <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-surface p-5 sm:p-6">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold">Rearrange pages</h2>
-                <p className="mt-1 text-xs text-muted">
-                  {pageCount} {pageCount === 1 ? "page" : "pages"} · Drag to
-                  reorder
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPdfFile(null);
-                  setPages([]);
-                  setPageCount(0);
-                  setResultBlob(null);
-                  setError("");
-                  setIsPreviewOpen(false);
-                }}
-                className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-foreground"
-              >
-                <X size={15} />
-                Clear
-              </button>
-            </div>
-
-            <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto overscroll-contain pr-2 sm:grid-cols-4">
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
-                <SortableContext
-                  items={pages.map((page) => page.id)}
-                  strategy={rectSortingStrategy}
-                >
-                  {pages.map((page) => (
-                    <SortablePage key={page.id} page={page} />
-                  ))}
-                </SortableContext>
-              </DndContext>
-            </div>
-
-            {!resultBlob && (
-              <button
-                type="button"
-                onClick={handleRearrange}
-                disabled={!pdfFile || isProcessing || pages.length === 0}
-                className="mt-5 w-full shrink-0 rounded-full bg-primary px-6 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {isProcessing ? "Processing PDF..." : "Save new page order"}
-              </button>
-            )}
-
-            {resultBlob && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={handlePreview}
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-border px-4 py-3 text-sm font-semibold transition-colors hover:bg-surface-secondary"
-                >
-                  <Eye size={17} />
-                  Preview PDF
-                </button>
+          pdfFile && (
+            <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-surface p-4 sm:p-6">
+              {/* Header */}
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-semibold">Rearrange pages</h2>
+                  <p className="mt-1 line-clamp-2 break-all text-xs text-muted">
+                    {pdfFile.name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted" aria-live="polite">
+                    {plural(pageCount, "page")} · {formatSize(pdfFile.size)} ·{" "}
+                    {isChanged
+                      ? `${plural(movedCount, "page")} moved`
+                      : "Drag to reorder"}
+                  </p>
+                </div>
 
                 <button
                   type="button"
-                  onClick={handleDownload}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                  onClick={resetFile}
+                  disabled={isProcessing}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted transition-colors hover:text-foreground disabled:opacity-50"
                 >
-                  <Download size={17} />
-                  Download PDF
+                  <X size={15} />
+                  Clear
                 </button>
               </div>
-            )}
 
-            {error && (
-              <p className="mt-3 text-center text-sm text-red-500">
-                {error}
-              </p>
-            )}
-          </section>
+              {/* Quick tools */}
+              {pageCount > 1 && (
+                <div className="mb-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => changeOrder([...order].reverse())}
+                    disabled={isProcessing}
+                    className="inline-flex min-h-10 touch-manipulation items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-medium transition hover:border-primary hover:bg-primary/10 disabled:opacity-50"
+                  >
+                    <Rows3 size={14} />
+                    Reverse order
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => changeOrder(originalOrder)}
+                    disabled={!isChanged || isProcessing}
+                    className="inline-flex min-h-10 touch-manipulation items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-medium transition hover:border-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border disabled:hover:bg-surface"
+                  >
+                    <RotateCcw size={14} />
+                    Reset order
+                  </button>
+                </div>
+              )}
+
+              {/* Pages */}
+              <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext items={order} strategy={rectSortingStrategy}>
+                    {order.map((pageNumber, index) => (
+                      <PageCard
+                        key={pageNumber}
+                        pageNumber={pageNumber}
+                        position={index + 1}
+                        total={order.length}
+                        getThumb={getThumb}
+                        onMove={movePage}
+                        disabled={isProcessing}
+                      />
+                    ))}
+                  </SortableContext>
+                </DndContext>
+              </div>
+
+              {/* Desktop actions */}
+              {!isPhone && <div className="mt-5 shrink-0">{actions}</div>}
+            </section>
+          )
         }
         bottomAd={<AdSlot placement="tool" />}
         footer={
@@ -367,6 +663,35 @@ export default function RearrangePDFPage() {
           </>
         }
       />
+
+      {pdfFile &&
+        isPhone &&
+        createPortal(
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur">
+            {actions}
+          </div>,
+          document.body
+        )}
+
+      {notice &&
+        createPortal(
+          <div
+            role="alert"
+            className="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-sm items-start gap-2 rounded-xl border border-border bg-surface p-3 text-sm shadow-lg"
+          >
+            <Info size={16} className="mt-0.5 shrink-0" />
+            <span className="flex-1">{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice("")}
+              aria-label="Dismiss"
+              className="-m-1 shrink-0 rounded p-1 text-muted"
+            >
+              <X size={14} />
+            </button>
+          </div>,
+          document.body
+        )}
 
       {isPreviewOpen && resultBlob && (
         <PdfPreview
