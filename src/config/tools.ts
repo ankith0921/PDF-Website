@@ -12,6 +12,7 @@ import {
   Lock,
   Unlock,
   Stamp,
+  Layers,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -134,6 +135,15 @@ export const tools: Tool[] = [
     icon: Stamp,
     available: true,
     href: "/tools/watermark",
+  },
+  {
+    number: "13",
+    name: "Rearrange PDF Pages",
+    description: "Reorder PDF pages with a simple drag-and-drop interface.",
+    category: "Organize",
+    icon: Layers,
+    available: true,
+    href: "/tools/rearrange",
   },
 ];
 
