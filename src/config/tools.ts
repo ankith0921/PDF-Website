@@ -13,6 +13,7 @@ import {
   Unlock,
   Stamp,
   Layers,
+  Trash2
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -144,6 +145,15 @@ export const tools: Tool[] = [
     icon: Layers,
     available: true,
     href: "/tools/rearrange",
+  },
+  {
+    number: "14",
+    name: "Delete PDF Pages",
+    description: "Remove unwanted pages from your PDF quickly and easily.",
+    category: "Organize",
+    icon: Trash2,
+    available: true,
+    href: "/tools/delete-pages",
   },
 ];
 
