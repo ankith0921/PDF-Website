@@ -8,6 +8,7 @@ import {
   RotateCw,
   Hash,
   FileText,
+  FileOutput,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -95,6 +96,15 @@ export const tools: Tool[] = [
     available: true,
     href: "/tools/word-to-pdf",
   },
+  {
+  number: "09",
+  name: "PDF to Word",
+  description: "Convert PDF documents into editable Word files.",
+  category: "Convert",
+  icon: FileOutput,
+  available: true,
+  href: "/tools/pdf-to-word",
+},
 ];
 
 export const categories = [
