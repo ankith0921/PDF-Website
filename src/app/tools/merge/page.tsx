@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { DragEvent } from "react";
 import { PDFDocument } from "pdf-lib";
 import {
   ArrowUp,
@@ -109,7 +110,7 @@ async function inspectPdf(
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function MergePDFPage() {
+export default function MergeTool() {
   const [files, setFiles] = useState<PDFFile[]>([]);
   const [isMerging, setIsMerging] = useState(false);
   const [progress, setProgress] = useState("");
@@ -117,6 +118,10 @@ export default function MergePDFPage() {
   const [mergedPdfBlob, setMergedPdfBlob] = useState<Blob | null>(null);
   const [mergedPages, setMergedPages] = useState(0);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+
+  // Files removed while still being read are skipped, not processed for nothing.
+  const removedRef = useRef<Set<string>>(new Set());
+  const [fileDragOver, setFileDragOver] = useState(false);
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -167,6 +172,8 @@ export default function MergePDFPage() {
     // Read each file one after another so big batches don't freeze the tab.
     void (async () => {
       for (const item of items) {
+        if (removedRef.current.has(item.id)) continue;
+
         try {
           const info = await inspectPdf(item.file);
           patchFile(item.id, { status: "ready", ...info });
@@ -186,11 +193,13 @@ export default function MergePDFPage() {
 
   const removeFile = (id: string) => {
     invalidateResult();
+    removedRef.current.add(id);
     setFiles((previous) => previous.filter((item) => item.id !== id));
   };
 
   const clearAll = () => {
     invalidateResult();
+    files.forEach((item) => removedRef.current.add(item.id));
     setFiles([]);
     setError("");
   };
@@ -281,6 +290,8 @@ export default function MergePDFPage() {
     }
   };
 
+  const downloadName = `${(files[0]?.file.name ?? "merged").replace(/\.pdf$/i, "")}-merged.pdf`;
+
   const downloadMergedPdf = () => {
     if (!mergedPdfBlob) return;
 
@@ -288,7 +299,7 @@ export default function MergePDFPage() {
     const link = document.createElement("a");
 
     link.href = downloadUrl;
-    link.download = "merged-document.pdf";
+    link.download = downloadName;
 
     document.body.appendChild(link);
     link.click();
@@ -296,6 +307,9 @@ export default function MergePDFPage() {
 
     setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
   };
+
+  const hasFilesInDrag = (event: DragEvent) =>
+    Array.from(event.dataTransfer.types).includes("Files");
 
   const hint = isReading
     ? "Reading your files..."
@@ -326,8 +340,34 @@ export default function MergePDFPage() {
           />
         }
         filesPanel={
-          <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-surface p-5 sm:p-6">
-            <div className="mb-5 flex items-start justify-between gap-3">
+          <section
+            onDragOver={(event) => {
+              if (!hasFilesInDrag(event)) return;
+              event.preventDefault();
+              setFileDragOver(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setFileDragOver(false);
+              }
+            }}
+            onDrop={(event) => {
+              if (!hasFilesInDrag(event)) return;
+              event.preventDefault();
+              setFileDragOver(false);
+              addFiles(event.dataTransfer.files);
+            }}
+            className={`relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border bg-surface p-4 transition-colors sm:p-6 ${
+              fileDragOver ? "border-primary" : "border-border"
+            }`}
+          >
+            {fileDragOver && (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-primary/10 text-sm font-semibold text-foreground">
+                Drop PDFs to add them
+              </div>
+            )}
+
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-2 sm:mb-5">
               <div>
                 <h2 className="font-semibold">Your files</h2>
                 <p className="mt-1 text-xs text-muted">
@@ -337,12 +377,12 @@ export default function MergePDFPage() {
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-4">
+              <div className="flex shrink-0 items-center gap-4 text-sm sm:text-xs">
                 {files.length > 1 && (
                   <button
                     type="button"
                     onClick={sortByName}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
+                    className="inline-flex items-center gap-1.5 py-1 text-xs font-medium text-muted transition-colors hover:text-foreground"
                   >
                     <ArrowDownAZ size={14} />
                     Sort by name
@@ -352,14 +392,14 @@ export default function MergePDFPage() {
                 <button
                   type="button"
                   onClick={clearAll}
-                  className="text-xs font-medium text-muted transition-colors hover:text-foreground"
+                  className="py-1 text-xs font-medium text-muted transition-colors hover:text-foreground"
                 >
                   Clear all
                 </button>
               </div>
             </div>
 
-            <div className="min-h-0 max-h-[40vh] flex-none space-y-3 overflow-y-auto overscroll-contain pr-2 lg:max-h-none lg:flex-1">
+            <div className="min-h-0 max-h-[52vh] flex-none space-y-2.5 overflow-y-auto overscroll-contain sm:space-y-3 sm:pr-2 lg:max-h-none lg:flex-1">
               {files.map((item, index) => (
                 <div
                   key={item.id}
@@ -384,7 +424,7 @@ export default function MergePDFPage() {
                     setDragId(null);
                     setOverId(null);
                   }}
-                  className={`flex items-center gap-3 rounded-xl border bg-background p-3 transition ${
+                  className={`flex items-center gap-2.5 rounded-xl border bg-background p-2.5 transition sm:gap-3 sm:p-3 ${
                     item.status === "error"
                       ? "border-red-500/40 bg-red-500/5"
                       : overId === item.id && dragId && dragId !== item.id
@@ -420,7 +460,7 @@ export default function MergePDFPage() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
+                    <p className="line-clamp-2 break-words text-sm font-medium sm:truncate sm:line-clamp-none">
                       {item.file.name}
                     </p>
 
@@ -439,13 +479,13 @@ export default function MergePDFPage() {
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center">
+                  <div className="-mr-1 flex shrink-0 items-center">
                     <button
                       type="button"
                       onClick={() => moveTo(index, index - 1)}
                       disabled={index === 0}
                       aria-label={`Move ${item.file.name} up`}
-                      className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
+                      className="touch-manipulation rounded-lg p-2.5 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30 sm:p-2"
                     >
                       <ArrowUp size={15} />
                     </button>
@@ -455,7 +495,7 @@ export default function MergePDFPage() {
                       onClick={() => moveTo(index, index + 1)}
                       disabled={index === files.length - 1}
                       aria-label={`Move ${item.file.name} down`}
-                      className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30"
+                      className="touch-manipulation rounded-lg p-2.5 text-muted transition-colors hover:bg-surface-secondary disabled:opacity-30 sm:p-2"
                     >
                       <ArrowDown size={15} />
                     </button>
@@ -464,7 +504,7 @@ export default function MergePDFPage() {
                       type="button"
                       onClick={() => removeFile(item.id)}
                       aria-label={`Remove ${item.file.name}`}
-                      className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-secondary hover:text-red-500"
+                      className="touch-manipulation rounded-lg p-2.5 text-muted transition-colors hover:bg-surface-secondary hover:text-red-500 sm:p-2"
                     >
                       <X size={16} />
                     </button>
@@ -473,7 +513,7 @@ export default function MergePDFPage() {
               ))}
             </div>
 
-            <label className="mt-4 flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-muted transition-colors hover:border-primary hover:text-foreground">
+            <label className="mt-3 flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-3.5 text-sm sm:mt-4 font-medium text-muted transition-colors hover:border-primary hover:text-foreground">
               <Plus size={16} />
               Add more PDFs
 
@@ -490,7 +530,7 @@ export default function MergePDFPage() {
             </label>
 
             {mergedPdfBlob ? (
-              <div className="mt-5 shrink-0 space-y-3">
+              <div className="mt-4 shrink-0 space-y-3 sm:mt-5">
                 <p className="text-center text-xs text-muted">
                   Merged into one PDF · {plural(mergedPages, "page")} ·{" "}
                   {formatSize(mergedPdfBlob.size)}
@@ -500,7 +540,7 @@ export default function MergePDFPage() {
                   <button
                     type="button"
                     onClick={() => setIsPreviewOpen(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-full border border-border px-4 py-4 text-sm font-semibold transition-colors hover:bg-surface-secondary"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-border px-3 py-4 text-sm font-semibold transition-colors hover:bg-surface-secondary"
                   >
                     <Eye size={17} />
                     Preview PDF
@@ -509,7 +549,7 @@ export default function MergePDFPage() {
                   <button
                     type="button"
                     onClick={downloadMergedPdf}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-3 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
                     <Download size={17} />
                     Download PDF
@@ -521,20 +561,22 @@ export default function MergePDFPage() {
                 type="button"
                 onClick={handleMerge}
                 disabled={!canMerge}
-                className="mt-5 w-full shrink-0 rounded-full bg-primary px-6 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+                aria-busy={isMerging}
+                className="mt-4 inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 sm:mt-5"
               >
+                {isMerging && <Loader2 size={16} className="animate-spin" />}
                 {isMerging ? progress || "Merging PDFs..." : "Merge PDF files"}
               </button>
             )}
 
             {error && (
-              <p className="mt-3 shrink-0 text-center text-sm text-red-500">
+              <p role="alert" className="mt-3 shrink-0 text-center text-sm text-red-500">
                 {error}
               </p>
             )}
 
             {!mergedPdfBlob && hint && (
-              <p className="mt-3 shrink-0 text-center text-xs text-muted">
+              <p aria-live="polite" className="mt-3 shrink-0 text-center text-xs text-muted">
                 {hint}
               </p>
             )}

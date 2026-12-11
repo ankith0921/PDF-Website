@@ -217,7 +217,7 @@ export default function ToolWorkspace({
                   )}
                 </header>
 
-                {isDesktop && bottomAd ? (
+                {!isDesktop ? null : bottomAd ? (
                   /* Ad lives in the left column, away from the tool's buttons and drag area */
                   <div className="mt-4 min-h-0 flex-1 overflow-hidden">
                     <div className="h-full w-full [&>*]:h-full [&>*]:min-h-0">
