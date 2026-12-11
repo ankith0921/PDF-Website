@@ -9,6 +9,7 @@ import {
   Hash,
   FileText,
   FileOutput,
+  Lock,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -80,6 +81,15 @@ export const tools: Tool[] = [
   },
   {
     number: "07",
+    name: "Protect PDF",
+    description: "Secure your PDF with password protection and AES-256 encryption.",
+    category: "Security",
+    icon: Lock,
+    available: true,
+    href: "/tools/protect",
+  },
+  {
+    number: "08",
     name: "Add Page Numbers",
     description: "Add customizable page numbers to your PDF.",
     category: "Edit",
@@ -88,7 +98,7 @@ export const tools: Tool[] = [
     href: "/tools/add-page-numbers",
   },
   {
-    number: "08",
+    number: "09",
     name: "Word to PDF",
     description: "Convert Word documents into PDF files.",
     category: "Convert",
@@ -97,14 +107,14 @@ export const tools: Tool[] = [
     href: "/tools/word-to-pdf",
   },
   {
-  number: "09",
-  name: "PDF to Word",
-  description: "Convert PDF documents into editable Word files.",
-  category: "Convert",
-  icon: FileOutput,
-  available: true,
-  href: "/tools/pdf-to-word",
-},
+    number: "10",
+    name: "PDF to Word",
+    description: "Convert PDF documents into editable Word files.",
+    category: "Convert",
+    icon: FileOutput,
+    available: true,
+    href: "/tools/pdf-to-word",
+  },
 ];
 
 export const categories = [
@@ -113,4 +123,5 @@ export const categories = [
   "Convert",
   "Optimize",
   "Edit",
+  "Security",
 ];

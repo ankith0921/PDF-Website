@@ -204,6 +204,12 @@ export default function ToolsPage() {
                     <Link href={tool.href} className="block h-full">
                       {card}
                     </Link>
+                    
+                    {tool.name === "Word to PDF" && (
+                      <div className="col-span-full py-5">
+                        <AdSlot placement="directory" />
+                      </div>
+                    )}
                   </Fragment>
                 );
               })}
