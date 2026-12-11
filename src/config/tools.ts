@@ -11,6 +11,7 @@ import {
   FileOutput,
   Lock,
   Unlock,
+  Stamp,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -124,6 +125,15 @@ export const tools: Tool[] = [
     icon: FileOutput,
     available: true,
     href: "/tools/pdf-to-word",
+  },
+  {
+    number: "12",
+    name: "Watermark PDF",
+    description: "Add text or image watermarks to your PDF pages.",
+    category: "Edit",
+    icon: Stamp,
+    available: true,
+    href: "/tools/watermark",
   },
 ];
 
