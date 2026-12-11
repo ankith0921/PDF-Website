@@ -39,18 +39,18 @@ export default function HeroSection() {
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5">
             <span className="h-2 w-2 rounded-full bg-primary" />
             <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-              A better way to work with documents
+              A better way to work with files
             </span>
           </div>
 
           <h1 className="text-5xl font-semibold leading-[1.06] tracking-[-0.055em] sm:text-6xl md:text-7xl">
-            Your PDFs.
+            Your File.
             <br />
-            <span className="text-muted">Your way.</span>
+            <span className="text-muted">Your Device.</span>
           </h1>
 
           <p className="mx-auto mt-5 max-w-xl text-sm leading-6 text-muted sm:text-base sm:leading-7">
-            Everything you need to work with PDFs. Beautifully simple,
+            Everything you need to work with files. Beautifully simple,
             completely free, and processed right in your browser.
           </p>
         </motion.div>
