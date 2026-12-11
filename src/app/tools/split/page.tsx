@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { PDFDocument } from "pdf-lib";
 import JSZip from "jszip";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -15,6 +23,9 @@ import {
   Eye,
   Download,
   Check,
+  RotateCcw,
+  LayoutGrid,
+  ChevronRight,
 } from "lucide-react";
 
 import SiteHeader from "@/components/site-header";
@@ -122,6 +133,18 @@ const rangeLabel = (group: number[]) =>
     ? `${group[0] + 1}`
     : `${group[0] + 1}-${group[group.length - 1] + 1}`;
 
+function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(query).matches,
+    () => false
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Page thumbnail                                                      */
 /* ------------------------------------------------------------------ */
@@ -207,6 +230,100 @@ function PageThumb({
 }
 
 /* ------------------------------------------------------------------ */
+/* Full-screen page picker for phones                                  */
+/* ------------------------------------------------------------------ */
+
+function PageSheet({
+  pageCount,
+  selectedPages,
+  chips,
+  onChip,
+  onToggle,
+  onClose,
+  getThumb,
+}: {
+  pageCount: number;
+  selectedPages: number[];
+  chips: { label: string; pages: number[] }[];
+  onChip: (pages: number[]) => void;
+  onToggle: (index: number) => void;
+  onClose: () => void;
+  getThumb: (index: number) => Promise<string>;
+}) {
+  // Lock the page behind the sheet and let Escape close it.
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Select pages"
+      className="fixed inset-0 z-50 flex flex-col bg-background"
+    >
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">Select pages</h2>
+          <p className="text-xs text-muted" aria-live="polite">
+            {selectedPages.length} of {plural(pageCount, "page")} selected
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="shrink-0 touch-manipulation rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+        >
+          Done
+        </button>
+      </div>
+
+      <div className="flex gap-2 overflow-x-auto border-b border-border px-4 py-2.5 [scrollbar-width:none]">
+        {chips.map((chip) => (
+          <button
+            key={chip.label}
+            type="button"
+            onClick={() => onChip(chip.pages)}
+            className="shrink-0 touch-manipulation whitespace-nowrap rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-medium"
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid flex-1 grid-cols-3 content-start gap-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {Array.from({ length: pageCount }, (_, index) => {
+          const position = selectedPages.indexOf(index);
+          return (
+            <PageThumb
+              key={index}
+              index={index}
+              selected={position >= 0}
+              order={position >= 0 ? position + 1 : null}
+              onToggle={onToggle}
+              getThumb={getThumb}
+            />
+          );
+        })}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -225,6 +342,8 @@ export default function SplitPDFPage() {
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [resultInfo, setResultInfo] = useState("");
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const isPhone = useMediaQuery("(max-width: 639px)");
 
   /* ---------- live validation ---------- */
 
@@ -235,7 +354,7 @@ export default function SplitPDFPage() {
 
   const everyNumber = Number(everyN);
   const everyValid =
-    Number.isInteger(everyNumber) && everyNumber >= 1 && everyNumber <= pageCount;
+    Number.isInteger(everyNumber) && everyNumber >= 1 && everyNumber < pageCount;
   const everyGroups = useMemo(
     () => (everyValid ? chunkPages(pageCount, everyNumber) : []),
     [everyValid, pageCount, everyNumber]
@@ -365,6 +484,17 @@ export default function SplitPDFPage() {
     };
   }, [updateScrollHint, pdfFile, splitMode, error, resultBlob]);
 
+  // Keep the end of the page clear of the fixed action bar on phones.
+  useEffect(() => {
+    if (!isPhone || !pdfFile) return;
+
+    const previous = document.body.style.paddingBottom;
+    document.body.style.paddingBottom = resultBlob ? "210px" : "104px";
+    return () => {
+      document.body.style.paddingBottom = previous;
+    };
+  }, [isPhone, pdfFile, resultBlob]);
+
   // Any change to the settings makes the previous result out of date.
   useEffect(() => {
     setResultBlob(null);
@@ -398,6 +528,7 @@ export default function SplitPDFPage() {
   };
 
   const removeFile = () => {
+    setSheetOpen(false);
     setPdfFile(null);
     setPageCount(0);
     setPageRanges("");
@@ -544,15 +675,71 @@ export default function SplitPDFPage() {
     ? `Split into ${plural(everyGroups.length, "part")}`
     : "Split PDF";
 
+  const actions = resultBlob ? (
+                  <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
+                    <p className="flex items-center gap-2 text-sm font-semibold">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <Check size={12} strokeWidth={3} />
+                      </span>
+                      {splitMode === "extract" ? "Your PDF is ready!" : "Your files are ready!"}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">{resultInfo}</p>
+
+                    <div className="mt-3 flex gap-3 sm:mt-4">
+                      {splitMode === "extract" && (
+                        <button
+                          type="button"
+                          onClick={() => setIsPreviewOpen(true)}
+                          className="flex flex-1 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-3.5 text-sm font-medium sm:px-5 sm:py-4 text-foreground transition-colors hover:bg-surface-secondary"
+                        >
+                          <Eye size={18} />
+                          Preview PDF
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={handleDownload}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-4 py-3.5 text-sm font-medium sm:px-5 sm:py-4 text-primary-foreground transition-colors hover:bg-primary-hover"
+                      >
+                        <Download size={18} />
+                        {splitMode === "extract"
+                          ? "Download PDF"
+                          : "Download ZIP"}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={removeFile}
+                      className="mx-auto mt-3 flex items-center gap-1.5 py-1 text-xs font-medium text-muted transition-colors hover:text-foreground"
+                    >
+                      <RotateCcw size={13} />
+                      Split another file
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSplit}
+                    disabled={!canSplit}
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Scissors size={17} />
+                    {splitLabel}
+                  </button>
+                );
+
   const modes: {
     id: SplitMode;
     title: string;
+    short: string;
     text: string;
     icon: typeof Scissors;
   }[] = [
-    { id: "extract", title: "Extract pages", text: "Pick specific pages", icon: Scissors },
-    { id: "all", title: "Split all pages", text: "One PDF per page", icon: Layers },
-    { id: "every", title: "Every N pages", text: "Equal-sized parts", icon: Files },
+    { id: "extract", title: "Extract pages", short: "Extract", text: "Pick the pages you want in a new PDF", icon: Scissors },
+    { id: "all", title: "Split all pages", short: "All pages", text: "One PDF for every page, in a ZIP", icon: Layers },
+    { id: "every", title: "Every N pages", short: "Every N", text: "Equal-sized parts, in a ZIP", icon: Files },
   ];
 
   return (
@@ -581,7 +768,7 @@ export default function SplitPDFPage() {
               <section
                 ref={scrollRef}
                 onScroll={updateScrollHint}
-                className="flex h-full min-h-0 flex-1 flex-col gap-6 overflow-y-auto rounded-3xl border border-border bg-surface p-5 sm:p-6"
+                className="flex h-full min-h-0 flex-1 flex-col gap-5 overflow-y-auto rounded-3xl border border-border bg-surface p-4 sm:gap-6 sm:p-6"
               >
                 {/* file card */}
                 <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-secondary p-3">
@@ -600,7 +787,7 @@ export default function SplitPDFPage() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
+                    <p className="line-clamp-2 break-words text-sm font-medium sm:truncate sm:line-clamp-none">
                       {pdfFile.name}
                     </p>
                     <p className="mt-1 text-xs text-muted">
@@ -613,7 +800,7 @@ export default function SplitPDFPage() {
                     onClick={removeFile}
                     disabled={isProcessing}
                     aria-label="Remove PDF"
-                    className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-hover hover:text-red-500 disabled:opacity-50"
+                    className="touch-manipulation rounded-lg p-2.5 text-muted transition-colors hover:bg-surface-hover hover:text-red-500 disabled:opacity-50 sm:p-2"
                   >
                     <X size={17} />
                   </button>
@@ -623,7 +810,36 @@ export default function SplitPDFPage() {
                 <div className="space-y-3">
                   <h3 className="text-sm font-semibold">Choose how to split</h3>
 
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-secondary p-1 sm:hidden">
+                    {modes.map((mode) => {
+                      const Icon = mode.icon;
+                      const active = splitMode === mode.id;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => {
+                            setSplitMode(mode.id);
+                            setError("");
+                          }}
+                          aria-pressed={active}
+                          className={`flex touch-manipulation flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-xs font-semibold transition-colors ${
+                            active
+                              ? "bg-surface text-foreground shadow-sm ring-1 ring-primary/40"
+                              : "text-muted"
+                          }`}
+                        >
+                          <Icon size={18} className={active ? "text-primary" : ""} />
+                          {mode.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted sm:hidden">
+                    {modes.find((mode) => mode.id === splitMode)?.text}
+                  </p>
+
+                  <div className="hidden gap-3 sm:grid sm:grid-cols-3">
                     {modes.map((mode) => {
                       const Icon = mode.icon;
                       return (
@@ -652,17 +868,23 @@ export default function SplitPDFPage() {
                 {/* extract */}
                 {splitMode === "extract" && (
                   <div key="extract" className="space-y-3">
-                    <label className="block text-sm font-medium">
+                    <label htmlFor="page-ranges" className="block text-sm font-medium">
                       Pages to extract
                     </label>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div
+                      className={`flex gap-2 ${
+                        isPhone
+                          ? "-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
+                          : "flex-wrap"
+                      }`}
+                    >
                       {quickSelects.map((item) => (
                         <button
                           key={item.label}
                           type="button"
                           onClick={() => setPageSelection(item.pages)}
-                          className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-primary hover:bg-primary/10"
+                          className="shrink-0 touch-manipulation whitespace-nowrap rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition hover:border-primary hover:bg-primary/10 sm:px-3 sm:py-1.5"
                         >
                           {item.label}
                         </button>
@@ -670,7 +892,10 @@ export default function SplitPDFPage() {
                     </div>
 
                     <input
+                      id="page-ranges"
                       type="text"
+                      inputMode="text"
+                      autoComplete="off"
                       value={pageRanges}
                       onChange={(event) => {
                         setPageRanges(event.target.value);
@@ -680,7 +905,7 @@ export default function SplitPDFPage() {
                         pageCount,
                         "page"
                       )})`}
-                      className={`w-full rounded-xl border bg-background px-4 py-3 text-sm outline-none transition ${
+                      className={`w-full rounded-xl border bg-background px-4 py-3 text-base outline-none transition sm:text-sm ${
                         parsedPages.error
                           ? "border-red-500/60 focus:border-red-500"
                           : "border-border focus:border-primary"
@@ -703,9 +928,31 @@ export default function SplitPDFPage() {
                           )} selected. They will be combined into one new PDF in this order.`}
                     </p>
 
+                    {isPhone ? (
+                      <button
+                        type="button"
+                        onClick={() => setSheetOpen(true)}
+                        className="flex w-full touch-manipulation items-center justify-between gap-3 rounded-xl border border-border bg-surface-secondary px-4 py-3.5 text-left"
+                      >
+                        <span className="flex items-center gap-3">
+                          <LayoutGrid size={20} className="text-primary" />
+                          <span>
+                            <span className="block text-sm font-semibold">
+                              Choose pages visually
+                            </span>
+                            <span className="block text-xs text-muted">
+                              {parsedPages.pages.length > 0 && !parsedPages.error
+                                ? `${parsedPages.pages.length} of ${plural(pageCount, "page")} selected`
+                                : "Tap the pages you want"}
+                            </span>
+                          </span>
+                        </span>
+                        <ChevronRight size={18} className="shrink-0 text-muted" />
+                      </button>
+                    ) : (
                     <div
                       key={fileVersion}
-                      className="grid max-h-72 grid-cols-3 gap-3 overflow-y-auto rounded-2xl border border-border bg-surface-secondary p-3 sm:grid-cols-4"
+                      className="grid max-h-64 grid-cols-3 gap-2.5 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface-secondary p-2.5 sm:max-h-80 sm:grid-cols-4 sm:gap-3 sm:p-3 lg:grid-cols-5"
                     >
                       {allPages.map((index) => {
                         const position = parsedPages.pages.indexOf(index);
@@ -721,6 +968,7 @@ export default function SplitPDFPage() {
                         );
                       })}
                     </div>
+                    )}
                   </div>
                 )}
 
@@ -762,14 +1010,14 @@ export default function SplitPDFPage() {
                         id="every-n"
                         type="number"
                         min={1}
-                        max={Math.max(pageCount, 1)}
+                        max={Math.max(pageCount - 1, 1)}
                         inputMode="numeric"
                         value={everyN}
                         onChange={(event) => {
                           setEveryN(event.target.value);
                           setError("");
                         }}
-                        className={`w-28 rounded-xl border bg-background px-4 py-3 text-sm outline-none transition ${
+                        className={`w-28 rounded-xl border bg-background px-4 py-3 text-base outline-none transition sm:text-sm ${
                           everyN && !everyValid
                             ? "border-red-500/60 focus:border-red-500"
                             : "border-border focus:border-primary"
@@ -783,7 +1031,7 @@ export default function SplitPDFPage() {
                             key={n}
                             type="button"
                             onClick={() => setEveryN(String(n))}
-                            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                            className={`touch-manipulation rounded-full border px-3.5 py-2 text-xs font-medium transition sm:px-3 sm:py-1.5 ${
                               everyNumber === n
                                 ? "border-primary bg-primary/10"
                                 : "border-border bg-surface hover:border-primary hover:bg-primary/10"
@@ -803,7 +1051,7 @@ export default function SplitPDFPage() {
                       {pageCount < 2
                         ? "This PDF has only one page, so there is nothing to split."
                         : everyN && !everyValid
-                        ? `Enter a whole number from 1 to ${pageCount}.`
+                        ? `Enter a whole number from 1 to ${pageCount - 1}.`
                         : everyValid
                         ? `Creates ${plural(everyGroups.length, "file")}.`
                         : "Enter how many pages each file should have."}
@@ -834,54 +1082,35 @@ export default function SplitPDFPage() {
                 )}
 
                 {error && (
-                  <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-600">
+                  <div role="alert" className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-600">
                     {error}
                   </div>
                 )}
 
-                {resultBlob ? (
-                  <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
-                    <p className="text-sm font-medium">Your PDF is ready!</p>
-                    <p className="mt-1 text-xs text-muted">{resultInfo}</p>
-
-                    <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-                      {splitMode === "extract" && (
-                        <button
-                          type="button"
-                          onClick={() => setIsPreviewOpen(true)}
-                          className="flex flex-1 items-center justify-center gap-2 rounded-full border border-border bg-surface px-5 py-4 text-sm font-medium text-foreground transition-colors hover:bg-surface-secondary"
-                        >
-                          <Eye size={18} />
-                          Preview PDF
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={handleDownload}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-5 py-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
-                      >
-                        <Download size={18} />
-                        {splitMode === "extract"
-                          ? "Download PDF"
-                          : "Download ZIP"}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSplit}
-                    disabled={!canSplit}
-                    className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Scissors size={17} />
-                    {splitLabel}
-                  </button>
-                )}
+                {!isPhone && actions}
               </section>
 
-              {canScrollDown && (
+              {isPhone &&
+                createPortal(
+                  <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur">
+                    {actions}
+                  </div>,
+                  document.body
+                )}
+
+              {isPhone && sheetOpen && splitMode === "extract" && (
+                <PageSheet
+                  pageCount={pageCount}
+                  selectedPages={parsedPages.pages}
+                  chips={quickSelects}
+                  onChip={setPageSelection}
+                  onToggle={togglePage}
+                  onClose={() => setSheetOpen(false)}
+                  getThumb={getThumb}
+                />
+              )}
+
+              {canScrollDown && !isPhone && (
                 <div
                   className="pointer-events-none absolute inset-x-px bottom-px flex justify-center rounded-b-3xl px-6 pb-3 pt-12"
                   style={{
