@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
@@ -18,6 +19,8 @@ import {
   X,
   Copy,
   MousePointer2,
+  Check,
+  Info,
 } from "lucide-react";
 import {
   Great_Vibes,
@@ -485,6 +488,19 @@ interface DragState {
   rectH: number;
 }
 
+/** True while the screen matches the media query. Used to switch to the phone layout. */
+function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(query).matches,
+    () => false
+  );
+}
+
 export default function SignPDFPage() {
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawingRef = useRef(false);
@@ -529,6 +545,44 @@ export default function SignPDFPage() {
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
+  /** Below the large-screen breakpoint the page is a two-step flow with a fixed bottom bar. */
+  const compact = useMediaQuery("(max-width: 1023px)");
+  const [step, setStep] = useState<1 | 2>(1);
+  const [notice, setNotice] = useState("");
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const loadCounter = useRef(0);
+
+  const showNotice = (message: string) => {
+    setNotice(message);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(""), 5000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    };
+  }, []);
+
+  // Keep the end of the page clear of the fixed action bar.
+  useEffect(() => {
+    if (!compact || !pdfFile) return;
+
+    const previous = document.body.style.paddingBottom;
+    document.body.style.paddingBottom = "170px";
+    return () => {
+      document.body.style.paddingBottom = previous;
+    };
+  }, [compact, pdfFile]);
+
+  const goStep = (next: 1 | 2) => {
+    setStep(next);
+    requestAnimationFrame(() =>
+      stepsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+    );
+  };
+
   const signature =
     mode === "draw" ? drawnSignature : mode === "type" ? typedSignature : uploadedSignature;
 
@@ -559,6 +613,7 @@ export default function SignPDFPage() {
   /* ----------------------------- PDF loading ---------------------------- */
 
   const loadPdf = async (file: File) => {
+    const id = ++loadCounter.current;
     setError("");
     setPlacements([]);
     setSelectedId(null);
@@ -577,13 +632,20 @@ export default function SignPDFPage() {
       ).toString();
 
       const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      if (loadCounter.current !== id) {
+        void doc.loadingTask.destroy();
+        return;
+      }
+      setStep(1);
       setPdfFile(file);
       setPdfDoc(doc);
       setNumPages(doc.numPages);
     } catch (err) {
+      if (loadCounter.current !== id) return;
       setPdfFile(null);
       const name = (err as { name?: string })?.name;
-      setError(
+      // The error area only exists once a file is loaded, so these go in a notice.
+      showNotice(
         name === "PasswordException"
           ? "This PDF is password protected. Remove the password first."
           : "This PDF could not be opened. It may be damaged."
@@ -1029,10 +1091,12 @@ export default function SignPDFPage() {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   const resetFile = () => {
+    loadCounter.current += 1;
+    setStep(1);
     setPdfFile(null);
     setPdfDoc(null);
     setPlacements([]);
@@ -1045,11 +1109,131 @@ export default function SignPDFPage() {
   const canSign = !!signature && placements.length > 0 && !isProcessing;
 
   const tabClass = (active: boolean) =>
-    `rounded-xl border px-2 py-2.5 text-sm font-medium capitalize transition ${
+    `min-h-11 rounded-xl border px-2 py-2.5 text-sm font-medium capitalize transition ${
       active
         ? "border-primary bg-primary/10 text-foreground"
         : "border-border bg-surface-secondary text-muted hover:bg-surface-hover"
     }`;
+
+  /* ----------------------- Fixed bottom bar (phone) ---------------------- */
+
+  const barButton =
+    "flex min-h-12 items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
+
+  const bottomBar = resultBlob ? (
+    <div className="space-y-2">
+      <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted">
+        <Check size={13} className="shrink-0 text-primary" />
+        Signed · {(resultBlob.size / 1024 / 1024).toFixed(2)} MB
+      </p>
+
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setIsPreviewOpen(true)}
+          className={`${barButton} border border-border bg-surface hover:bg-surface-secondary`}
+        >
+          <Eye size={17} />
+          Preview PDF
+        </button>
+        <button
+          type="button"
+          onClick={handleDownload}
+          className={`${barButton} bg-primary text-primary-foreground hover:bg-primary-hover`}
+        >
+          Download PDF
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={resetFile}
+        className="min-h-10 w-full text-sm font-medium text-muted transition hover:text-foreground"
+      >
+        Sign another PDF
+      </button>
+    </div>
+  ) : step === 1 ? (
+    <div className="space-y-2">
+      {!signature && (
+        <p className="text-center text-xs text-muted">
+          Draw, type or upload your signature to continue.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={() => goStep(2)}
+        disabled={!signature}
+        className={`${barButton} w-full bg-primary text-primary-foreground hover:bg-primary-hover`}
+      >
+        Next: place it on your PDF
+        <ChevronRight size={18} />
+      </button>
+    </div>
+  ) : (
+    <div className="space-y-2">
+      {error && (
+        <p role="alert" className="text-center text-xs text-red-500">
+          {error}
+        </p>
+      )}
+      <p className="text-center text-xs text-muted" aria-live="polite">
+        {placements.length > 0
+          ? `${placements.length} ${placements.length === 1 ? "signature" : "signatures"} placed`
+          : "Tap Add, then drag your signature into place."}
+      </p>
+
+      {placements.length === 0 ? (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => goStep(1)}
+            className={`${barButton} shrink-0 border border-border bg-surface hover:bg-surface-secondary`}
+          >
+            <PenLine size={17} />
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={addToCurrentPage}
+            disabled={!signature}
+            className={`${barButton} flex-1 bg-primary text-primary-foreground hover:bg-primary-hover`}
+          >
+            <Plus size={17} />
+            Add to page {currentPage}
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => goStep(1)}
+            aria-label="Edit signature"
+            className={`${barButton} shrink-0 border border-border bg-surface px-3.5 hover:bg-surface-secondary`}
+          >
+            <PenLine size={17} />
+          </button>
+          <button
+            type="button"
+            onClick={addToCurrentPage}
+            disabled={!signature}
+            className={`${barButton} shrink-0 border border-border bg-surface px-3.5 hover:bg-surface-secondary`}
+          >
+            <Plus size={16} />
+            Page {currentPage}
+          </button>
+          <button
+            type="button"
+            onClick={handleSign}
+            disabled={!canSign}
+            className={`${barButton} flex-1 bg-primary text-primary-foreground hover:bg-primary-hover`}
+          >
+            {isProcessing ? "Signing PDF..." : "Sign PDF"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   /* -------------------------------- Render ------------------------------ */
 
@@ -1075,7 +1259,7 @@ export default function SignPDFPage() {
               if (!file) return;
 
               if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
-                setError("Please choose a PDF file.");
+                showNotice("Please choose a PDF file.");
                 return;
               }
 
@@ -1086,7 +1270,7 @@ export default function SignPDFPage() {
         filesPanel={
           pdfFile && (
             <section className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto rounded-3xl border border-border bg-surface p-5 sm:p-6 lg:overflow-hidden">
-              <div className="sticky -top-5 z-20 -mx-5 -mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border bg-surface/95 px-5 pb-4 pt-5 backdrop-blur sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+              <div className="-mx-5 -mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border px-5 pb-4 pt-5 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 lg:sticky lg:-top-5 lg:z-20 lg:bg-surface/95 lg:backdrop-blur">
                 <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <PenLine size={21} />
@@ -1106,14 +1290,14 @@ export default function SignPDFPage() {
                     type="button"
                     onClick={resetFile}
                     aria-label="Remove PDF"
-                    className="rounded-lg p-2 text-muted transition hover:bg-surface-hover hover:text-foreground"
+                    className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition hover:bg-surface-hover hover:text-foreground"
                   >
                     <X size={17} />
                   </button>
                 </div>
 
                 {!resultBlob ? (
-                  <div className="flex items-center gap-3">
+                  <div className="hidden items-center gap-3 lg:flex">
                     <span className="hidden text-xs text-muted sm:inline">
                       {placements.length > 0
                         ? `${placements.length} ${placements.length === 1 ? "signature" : "signatures"} placed`
@@ -1132,7 +1316,7 @@ export default function SignPDFPage() {
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-3">
+                  <div className="hidden items-center gap-3 lg:flex">
                     <span className="hidden items-center gap-1.5 text-xs font-medium text-foreground sm:flex">
                       <ShieldCheck size={15} className="text-primary" />
                       Signed · {(resultBlob.size / 1024 / 1024).toFixed(2)} MB
@@ -1162,11 +1346,57 @@ export default function SignPDFPage() {
                 </p>
               )}
 
-              <div className="mt-5 space-y-4 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5 lg:space-y-0">
+              {compact && (
+                <div
+                  ref={stepsRef}
+                  role="tablist"
+                  aria-label="Steps"
+                  className="mt-4 grid scroll-mt-4 grid-cols-2 gap-2"
+                >
+                  {(
+                    [
+                      { id: 1 as const, label: "Signature" },
+                      { id: 2 as const, label: "Place on PDF" },
+                    ]
+                  ).map((tab) => {
+                    const active = step === tab.id;
+                    const done = tab.id === 1 && !!signature;
+                    const locked = tab.id === 2 && !signature;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        disabled={locked}
+                        onClick={() => goStep(tab.id)}
+                        className={`flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          active
+                            ? "border-primary bg-primary/10 text-foreground"
+                            : "border-border bg-surface-secondary text-muted"
+                        }`}
+                      >
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+                            active || done
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-border text-muted"
+                          }`}
+                        >
+                          {done && !active ? <Check size={12} strokeWidth={3} /> : tab.id}
+                        </span>
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-col gap-4 lg:mt-5 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
                 {/* ------------------------- Controls ------------------------ */}
-                <div className="relative lg:min-h-0">
-                <div ref={setSideEl} className="space-y-4 lg:h-full lg:overflow-y-auto lg:pr-1">
-                  <div className="space-y-4 rounded-2xl border border-border bg-surface-secondary/40 p-4">
+                <div className="contents lg:relative lg:block lg:min-h-0">
+                <div ref={setSideEl} className="contents lg:block lg:h-full lg:space-y-4 lg:overflow-y-auto lg:pr-1">
+                  <div className={`space-y-4 rounded-2xl border border-border bg-surface-secondary/40 p-4 ${compact && step !== 1 ? "hidden" : ""}`}>
                   <div>
                     <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">1</span>
@@ -1199,7 +1429,7 @@ export default function SignPDFPage() {
                         <button
                           type="button"
                           onClick={clearDrawing}
-                          className="flex items-center gap-1 text-xs text-muted transition hover:text-foreground"
+                          className="flex min-h-9 items-center gap-1 px-1 text-xs text-muted transition hover:text-foreground"
                         >
                           <Trash2 size={13} />
                           Clear
@@ -1211,7 +1441,7 @@ export default function SignPDFPage() {
                           ref={drawCanvasRef}
                           width={900}
                           height={300}
-                          className="block h-[130px] w-full cursor-crosshair touch-none"
+                          className="block h-40 w-full cursor-crosshair touch-none lg:h-[130px]"
                           onPointerDown={handleDrawDown}
                           onPointerMove={handleDrawMove}
                           onPointerUp={handleDrawUp}
@@ -1240,7 +1470,7 @@ export default function SignPDFPage() {
                           onChange={(event) => setTypedName(event.target.value)}
                           placeholder="Enter your full name"
                           maxLength={40}
-                          className="w-full rounded-xl border border-border bg-surface-secondary px-4 py-3 text-sm text-foreground outline-none transition focus:border-primary"
+                          className="w-full rounded-xl border border-border bg-surface-secondary px-4 py-3 text-base text-foreground outline-none transition focus:border-primary sm:text-sm"
                         />
                       </div>
 
@@ -1307,7 +1537,7 @@ export default function SignPDFPage() {
                           type="checkbox"
                           checked={removeBackground}
                           onChange={(event) => setRemoveBackground(event.target.checked)}
-                          className="h-4 w-4 accent-[var(--color-primary,#2563eb)]"
+                          className="h-5 w-5 accent-[var(--color-primary,#2563eb)] lg:h-4 lg:w-4"
                         />
                         Remove background
                       </label>
@@ -1327,7 +1557,7 @@ export default function SignPDFPage() {
                             max={100}
                             value={cleanup}
                             onChange={(event) => setCleanup(Number(event.target.value))}
-                            className="w-full accent-[var(--color-primary,#2563eb)]"
+                            className="h-6 w-full touch-manipulation accent-[var(--color-primary,#2563eb)]"
                           />
                           <p className="mt-1 text-xs text-muted">
                             Raise it if grey paper or shadows remain. Lower it if the ink looks faint.
@@ -1339,7 +1569,7 @@ export default function SignPDFPage() {
                         <button
                           type="button"
                           onClick={() => setUploadSource("")}
-                          className="text-xs text-red-500"
+                          className="min-h-10 text-xs text-red-500"
                         >
                           Remove image
                         </button>
@@ -1352,7 +1582,7 @@ export default function SignPDFPage() {
                       <span className="mb-2 block text-sm font-medium text-foreground">
                         Ink colour
                       </span>
-                      <div className="flex gap-2">
+                      <div className="flex gap-3 lg:gap-2">
                         {INK_COLORS.map((c) => (
                           <button
                             key={c.value}
@@ -1361,7 +1591,7 @@ export default function SignPDFPage() {
                             title={c.label}
                             onClick={() => changeInk(c.value)}
                             style={{ backgroundColor: c.value }}
-                            className={`h-8 w-8 rounded-full border-2 transition ${
+                            className={`h-10 w-10 rounded-full border-2 transition lg:h-8 lg:w-8 ${
                               ink === c.value
                                 ? "border-primary ring-2 ring-primary/30"
                                 : "border-transparent"
@@ -1395,7 +1625,7 @@ export default function SignPDFPage() {
 
                   </div>
 
-                  <div className="rounded-2xl border border-border bg-surface-secondary/40 p-4">
+                  <div className={`order-2 rounded-2xl border border-border bg-surface-secondary/40 p-4 lg:order-none ${compact && step !== 2 ? "hidden" : ""}`}>
                     <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">2</span>
                       Place it on your PDF
@@ -1407,8 +1637,15 @@ export default function SignPDFPage() {
                       </p>
                     )}
 
+                    {compact && placements.length === 0 && (
+                      <p className="rounded-xl bg-primary/10 px-3 py-2.5 text-xs leading-5 text-foreground">
+                        Tap “Add to page {currentPage}” at the bottom of the screen, then drag
+                        your signature into place on the page above.
+                      </p>
+                    )}
+
                     {(!signatureAdded || placements.length === 0) && (
-                    <div className="grid gap-2">
+                    <div className="hidden gap-2 lg:grid">
                       <button
                         type="button"
                         onClick={addToCurrentPage}
@@ -1457,7 +1694,7 @@ export default function SignPDFPage() {
                               type="button"
                               aria-label="Make smaller"
                               onClick={() => changeSelectedWidth(selected.w - 0.02)}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-secondary text-base leading-none text-foreground transition hover:bg-surface-hover"
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-secondary text-base leading-none lg:h-8 lg:w-8 text-foreground transition hover:bg-surface-hover"
                             >
                               −
                             </button>
@@ -1476,14 +1713,14 @@ export default function SignPDFPage() {
                                   ((selected.w * 100 - MIN_W * 100) / (80 - MIN_W * 100)) * 100
                                 }%, var(--color-border, #e5e7eb) 0)`,
                               }}
-                              className="h-1.5 w-full cursor-pointer appearance-none rounded-full [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-primary [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow"
+                              className="h-1.5 w-full cursor-pointer appearance-none rounded-full [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-primary [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow"
                             />
 
                             <button
                               type="button"
                               aria-label="Make larger"
                               onClick={() => changeSelectedWidth(selected.w + 0.02)}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-secondary text-base leading-none text-foreground transition hover:bg-surface-hover"
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-secondary text-base leading-none lg:h-8 lg:w-8 text-foreground transition hover:bg-surface-hover"
                             >
                               +
                             </button>
@@ -1499,7 +1736,7 @@ export default function SignPDFPage() {
                                 key={preset.label}
                                 type="button"
                                 onClick={() => changeSelectedWidth(preset.w)}
-                                className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                                className={`min-h-10 rounded-lg border px-2 py-1.5 text-xs font-medium transition lg:min-h-0 ${
                                   Math.abs(selected.w - preset.w) < 0.02
                                     ? "border-primary bg-primary/10 text-foreground"
                                     : "border-border bg-surface-secondary text-muted hover:bg-surface-hover"
@@ -1516,7 +1753,7 @@ export default function SignPDFPage() {
                             <button
                               type="button"
                               onClick={addToEveryPage}
-                              className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-surface-secondary px-3 py-2 text-xs font-medium text-foreground transition hover:bg-surface-hover"
+                              className="flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-surface-secondary px-3 py-2 text-xs font-medium text-foreground transition hover:bg-surface-hover"
                             >
                               <Copy size={13} />
                               Copy to all pages
@@ -1526,7 +1763,7 @@ export default function SignPDFPage() {
                             type="button"
                             aria-label="Delete this signature"
                             onClick={() => removePlacement(selected.id)}
-                            className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium text-red-500 transition hover:bg-red-500/10"
+                            className="flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium text-red-500 transition hover:bg-red-500/10"
                           >
                             <Trash2 size={13} />
                             Delete
@@ -1545,7 +1782,7 @@ export default function SignPDFPage() {
                             type="button"
                             onClick={addToCurrentPage}
                             disabled={!signature}
-                            className="text-muted underline transition hover:text-foreground disabled:opacity-50"
+                            className="py-1.5 text-muted underline transition hover:text-foreground disabled:opacity-50"
                           >
                             + Add to page {currentPage}
                           </button>
@@ -1555,7 +1792,7 @@ export default function SignPDFPage() {
                               setPlacements([]);
                               setSelectedId(null);
                             }}
-                            className="text-muted underline transition hover:text-foreground"
+                            className="py-1.5 text-muted underline transition hover:text-foreground"
                           >
                             Remove all
                           </button>
@@ -1580,7 +1817,7 @@ export default function SignPDFPage() {
                                     setCurrentPage(p.page);
                                     setSelectedId(p.id);
                                   }}
-                                  className="py-1 pl-2.5 pr-1.5 hover:text-foreground"
+                                  className="py-2 pl-3 pr-2 hover:text-foreground lg:py-1 lg:pl-2.5 lg:pr-1.5"
                                 >
                                   Page {p.page}
                                 </button>
@@ -1588,7 +1825,7 @@ export default function SignPDFPage() {
                                   type="button"
                                   aria-label={`Remove signature on page ${p.page}`}
                                   onClick={() => removePlacement(p.id)}
-                                  className="py-1 pl-0.5 pr-2 hover:text-red-500"
+                                  className="py-2 pl-1 pr-3 hover:text-red-500 lg:py-1 lg:pl-0.5 lg:pr-2"
                                 >
                                   <X size={11} />
                                 </button>
@@ -1617,7 +1854,7 @@ export default function SignPDFPage() {
                 </div>
 
                 {/* --------------------------- Page viewer -------------------------- */}
-                <div className="flex min-w-0 flex-col lg:min-h-0">
+                <div className={`order-1 flex min-w-0 flex-col lg:order-none lg:min-h-0 ${compact && step !== 2 ? "hidden" : ""}`}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <button
@@ -1625,7 +1862,7 @@ export default function SignPDFPage() {
                         aria-label="Previous page"
                         onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                         disabled={currentPage <= 1}
-                        className="rounded-lg border border-border bg-surface-secondary p-2 text-foreground transition hover:bg-surface-hover disabled:opacity-40"
+                        className="rounded-lg border border-border bg-surface-secondary p-2.5 text-foreground transition hover:bg-surface-hover disabled:opacity-40 lg:p-2"
                       >
                         <ChevronLeft size={16} />
                       </button>
@@ -1644,7 +1881,7 @@ export default function SignPDFPage() {
                             }
                           }}
                           aria-label="Page number"
-                          className="w-14 rounded-lg border border-border bg-surface-secondary px-2 py-1.5 text-center text-sm text-foreground outline-none focus:border-primary"
+                          className="w-16 rounded-lg border border-border bg-surface-secondary px-2 py-2 text-center text-base text-foreground outline-none focus:border-primary sm:text-sm lg:w-14 lg:py-1.5"
                         />
                         of {numPages}
                       </span>
@@ -1654,7 +1891,7 @@ export default function SignPDFPage() {
                         aria-label="Next page"
                         onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
                         disabled={currentPage >= numPages}
-                        className="rounded-lg border border-border bg-surface-secondary p-2 text-foreground transition hover:bg-surface-hover disabled:opacity-40"
+                        className="rounded-lg border border-border bg-surface-secondary p-2.5 text-foreground transition hover:bg-surface-hover disabled:opacity-40 lg:p-2"
                       >
                         <ChevronRight size={16} />
                       </button>
@@ -1672,7 +1909,7 @@ export default function SignPDFPage() {
 
                   <div
                     ref={setViewerEl}
-                    className="flex overflow-auto rounded-2xl border border-border bg-surface-secondary p-3 [scrollbar-gutter:stable] lg:min-h-0 lg:flex-1"
+                    className="flex overflow-auto rounded-2xl border border-border bg-surface-secondary p-2 sm:p-3 lg:[scrollbar-gutter:stable] lg:min-h-0 lg:flex-1"
                   >
                     <div
                       ref={pageBoxRef}
@@ -1773,7 +2010,7 @@ export default function SignPDFPage() {
                                         title={action.label}
                                         aria-label={action.label}
                                         onClick={action.run}
-                                        className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition hover:bg-white/15"
+                                        className="flex h-9 w-9 items-center justify-center rounded-lg text-white transition hover:bg-white/15 lg:h-8 lg:w-8"
                                       >
                                         {action.icon}
                                       </button>
@@ -1786,7 +2023,7 @@ export default function SignPDFPage() {
                                       title="Delete (Del)"
                                       aria-label="Delete signature"
                                       onClick={() => removePlacement(p.id)}
-                                      className="flex h-8 w-8 items-center justify-center rounded-lg text-red-400 transition hover:bg-red-500/20"
+                                      className="flex h-9 w-9 items-center justify-center rounded-lg text-red-400 transition hover:bg-red-500/20 lg:h-8 lg:w-8"
                                     >
                                       <Trash2 size={15} />
                                     </button>
@@ -1798,7 +2035,7 @@ export default function SignPDFPage() {
                                     onPointerMove={moveDrag}
                                     onPointerUp={endDrag}
                                     onPointerCancel={endDrag}
-                                    className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-primary shadow"
+                                    className="absolute -bottom-3 -right-3 h-6 w-6 cursor-nwse-resize touch-none rounded-full border-2 border-white bg-primary shadow after:absolute after:-inset-3 after:content-[''] lg:-bottom-2 lg:-right-2 lg:h-4 lg:w-4"
                                   />
                                 </>
                               )}
@@ -1809,7 +2046,9 @@ export default function SignPDFPage() {
                       {pageSize && pagePlacements.length === 0 && signature && (
                         <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
                           <span className="rounded-full bg-black/70 px-3 py-1.5 text-xs text-white">
-                            Click “Add to page {currentPage}”, then drag it into place
+                            {compact
+                              ? "Tap Add below, then drag it into place"
+                              : `Click “Add to page ${currentPage}”, then drag it into place`}
                           </span>
                         </div>
                       )}
@@ -1828,6 +2067,33 @@ export default function SignPDFPage() {
           </div>
         }
       />
+
+      {pdfFile && compact && createPortal(
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur">
+          {bottomBar}
+        </div>,
+        document.body
+      )}
+
+      {notice &&
+        createPortal(
+          <div
+            role="alert"
+            className="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-sm items-start gap-2 rounded-xl border border-border bg-surface p-3 text-sm shadow-lg"
+          >
+            <Info size={16} className="mt-0.5 shrink-0" />
+            <span className="flex-1">{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice("")}
+              aria-label="Dismiss"
+              className="-m-1 shrink-0 rounded p-1 text-muted"
+            >
+              <X size={14} />
+            </button>
+          </div>,
+          document.body
+        )}
 
       {isPreviewOpen && resultBlob && (
         <PdfPreview
