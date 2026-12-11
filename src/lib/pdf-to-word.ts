@@ -34,6 +34,16 @@ export interface PdfToWordResult {
   pageCount: number;
 }
 
+export interface ConvertOptions {
+  /** Called after each page, so the page can show progress. */
+  onProgress?: (page: number, total: number) => void;
+  /** Aborting stops the conversion with an AbortError. */
+  signal?: AbortSignal;
+}
+
+/** Lets the browser redraw between pages, so the tab never looks frozen. */
+const nextTick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
@@ -1489,7 +1499,8 @@ function spacerParagraph(gap: number, pageBreakBefore: boolean): Paragraph {
 /* ------------------------------------------------------------------ */
 
 export async function convertPdfToWord(
-  file: File
+  file: File,
+  options: ConvertOptions = {}
 ): Promise<PdfToWordResult> {
   const fileData = new Uint8Array(await file.arrayBuffer());
   // fontExtraProperties exposes the real font names (needed for bold/italic).
@@ -1500,6 +1511,10 @@ export async function convertPdfToWord(
     const pages: PageData[] = [];
 
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      if (options.signal?.aborted) {
+        throw new DOMException("Conversion cancelled", "AbortError");
+      }
+
       const page = await pdf.getPage(pageNumber);
       const viewport = page.getViewport({ scale: 1 });
       const renderViewport = page.getViewport({ scale: RENDER_SCALE });
@@ -1576,6 +1591,18 @@ export async function convertPdfToWord(
       canvas.width = 0;
       canvas.height = 0;
       page.cleanup();
+
+      options.onProgress?.(pageNumber, pdf.numPages);
+      await nextTick();
+    }
+
+    // A scan is only a picture, so there is no text to turn into Word text.
+    if (!pages.some((page) => page.lines.length > 0 || page.tables.length > 0)) {
+      const error = new Error(
+        "No selectable text was found. This PDF may be a scan or a picture of a document."
+      );
+      error.name = "NoTextError";
+      throw error;
     }
 
     /* ---------- document-wide measurements ---------- */
