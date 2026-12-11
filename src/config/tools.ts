@@ -10,6 +10,7 @@ import {
   FileText,
   FileOutput,
   Lock,
+  Unlock,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -90,6 +91,15 @@ export const tools: Tool[] = [
   },
   {
     number: "08",
+    name: "Unlock PDF",
+    description: "Remove password protection from PDFs using your existing password.",
+    category: "Security",
+    icon: Unlock,
+    available: true,
+    href: "/tools/unlock",
+  },
+  {
+    number: "09",
     name: "Add Page Numbers",
     description: "Add customizable page numbers to your PDF.",
     category: "Edit",
@@ -98,7 +108,7 @@ export const tools: Tool[] = [
     href: "/tools/add-page-numbers",
   },
   {
-    number: "09",
+    number: "10",
     name: "Word to PDF",
     description: "Convert Word documents into PDF files.",
     category: "Convert",
@@ -107,7 +117,7 @@ export const tools: Tool[] = [
     href: "/tools/word-to-pdf",
   },
   {
-    number: "10",
+    number: "11",
     name: "PDF to Word",
     description: "Convert PDF documents into editable Word files.",
     category: "Convert",

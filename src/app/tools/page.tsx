@@ -62,13 +62,7 @@ export default function ToolsPage() {
                   <button
                     key={category}
                     type="button"
-                    onClick={() => {
-                      setActiveCategory(category);
-                      document.getElementById("tool-results")?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
-                    }}
+                    onClick={() => setActiveCategory(category)}
                     className={`rounded-full px-4 py-2.5 text-sm font-medium transition-all ${
                       activeCategory === category
                         ? "bg-foreground text-background"
@@ -187,25 +181,13 @@ export default function ToolsPage() {
 
                 return (
                   <Fragment key={tool.number}>
-                    {/* Advertisement after the first three tools */}
-                    {index === 3 && (
-                      <div className="col-span-full py-5">
-                        <AdSlot placement="directory" />
-                      </div>
-                    )}
-
-                    {/* Second advertisement */}
-                    {index === 6 && (
-                      <div className="col-span-full py-5">
-                        <AdSlot placement="directory" />
-                      </div>
-                    )}
-
+                    {/* Tool card */}
                     <Link href={tool.href} className="block h-full">
                       {card}
                     </Link>
-                    
-                    {tool.name === "Word to PDF" && (
+
+                    {/* Advertisement after every 3 tools */}
+                    {(index + 1) % 3 === 0 && (
                       <div className="col-span-full py-5">
                         <AdSlot placement="directory" />
                       </div>
