@@ -38,7 +38,7 @@ import AdSlot from "@/components/ads/ad-slot";
  * The pages are removed inside the original document, so the title, author and
  * other document details are kept.
  */
-export async function deletePdfPages(
+async function deletePdfPages(
   input: ArrayBuffer | Uint8Array,
   pagesToDelete: number[]
 ): Promise<Uint8Array> {

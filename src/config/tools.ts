@@ -18,6 +18,7 @@ import {
   MonitorPlay,
   FileSpreadsheet,
   Table,
+  Crop,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -203,6 +204,15 @@ export const tools: Tool[] = [
     icon: Table,
     available: true,
     href: "/tools/pdf-to-excel",
+  },
+  {
+    number: "20",
+    name: "Crop PDF",
+    description: "Trim margins or cut a PDF down to the area you need.",
+    category: "Edit",
+    icon: Crop,
+    available: true,
+    href: "/tools/crop",
   },
 ];
 

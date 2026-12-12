@@ -62,7 +62,7 @@ import AdSlot from "@/components/ads/ad-slot";
  * The pages are moved inside the same document instead of being copied into a
  * new one, so the title, author and other document details are kept.
  */
-export async function reorderPdf(
+async function reorderPdf(
   input: ArrayBuffer | Uint8Array,
   order: number[]
 ): Promise<Uint8Array> {
@@ -561,10 +561,18 @@ export default function RearrangePDFPage() {
         </>
       ) : (
         <>
-          {!isChanged && !isProcessing && (
-            <p className="text-center text-xs text-muted">
-              Drag pages, or use the arrows, to change their order.
+          {pageCount === 1 ? (
+            <p role="status" className="text-center text-sm text-muted">
+              This PDF has only one page, so there is nothing to rearrange.
+              Choose a PDF with two or more pages.
             </p>
+          ) : (
+            !isChanged &&
+            !isProcessing && (
+              <p className="text-center text-xs text-muted">
+                Drag pages, or use the arrows, to change their order.
+              </p>
+            )
           )}
 
           <button
