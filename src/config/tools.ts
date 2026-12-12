@@ -19,6 +19,7 @@ import {
   FileSpreadsheet,
   Table,
   Crop,
+  Images,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -213,6 +214,15 @@ export const tools: Tool[] = [
     icon: Crop,
     available: true,
     href: "/tools/crop",
+  },
+  {
+    number: "21",
+    name: "PDF to PNG",
+    description: "Turn PDF pages into sharp PNG images, with optional transparency.",
+    category: "Convert",
+    icon: Images,
+    available: true,
+    href: "/tools/pdf-to-png",
   },
 ];
 
