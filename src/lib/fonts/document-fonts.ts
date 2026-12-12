@@ -51,32 +51,118 @@ export async function detectDocumentFonts(file: File): Promise<string[]> {
  * Word font (lower case) -> free font with the same or a similar look.
  * A look-alike is only used when it is in the font catalog.
  */
-export const FONT_FALLBACKS: Record<string, string> = {
+/**
+ * Free look-alikes for fonts that can't be shipped. A list is tried in order,
+ * and the first family that exists in the font catalog is used.
+ */
+export const FONT_FALLBACKS: Record<string, string | string[]> = {
   // Same letter widths as the Microsoft fonts
   "times new roman": "Tinos",
   arial: "Arimo",
+  "arial narrow": ["Arimo", "Roboto Condensed"],
   "courier new": "Cousine",
   calibri: "Carlito",
   "calibri light": "Carlito",
   cambria: "Caladea",
-  georgia: "Gelasio",
+  "cambria math": "Caladea",
+  georgia: ["Gelasio", "Tinos"],
 
-  // Similar look
-  algerian: "Rye",
-  garamond: "EB Garamond",
-  "comic sans ms": "Comic Neue",
-  impact: "Anton",
-  "century gothic": "Questrial",
+  // Serif
+  garamond: ["EB Garamond", "Cormorant Garamond", "Tinos"],
+  "sabon next lt": ["EB Garamond", "Tinos"],
+  sabon: ["EB Garamond", "Tinos"],
+  "palatino linotype": ["Libre Baskerville", "Tinos"],
+  "book antiqua": ["Libre Baskerville", "Tinos"],
+  "bookman old style": ["Libre Baskerville", "Tinos"],
+  "century schoolbook": ["Libre Baskerville", "Tinos"],
+  "century": ["Libre Baskerville", "Tinos"],
+  "baskerville old face": ["Libre Baskerville", "Tinos"],
+  "goudy old style": ["EB Garamond", "Tinos"],
+  constantia: ["Lora", "Tinos"],
+  "perpetua": ["Cormorant Garamond", "Tinos"],
+  "bodoni mt": ["Playfair Display", "Tinos"],
+  "didot": ["Playfair Display", "Tinos"],
+  "rockwell": ["Rokkitt", "Zilla Slab"],
+  "sylfaen": ["Lora", "Tinos"],
+  "cooper black": ["Chonburi"],
+
+  // Sans-serif
+  "segoe ui": ["Open Sans", "Noto Sans"],
+  "segoe ui light": ["Open Sans", "Noto Sans"],
+  "segoe ui semibold": ["Open Sans", "Noto Sans"],
+  tahoma: ["Open Sans", "Noto Sans"],
+  verdana: ["Noto Sans", "Open Sans"],
+  "trebuchet ms": ["Fira Sans", "Open Sans"],
+  corbel: ["Open Sans", "Noto Sans"],
+  candara: ["Open Sans", "Noto Sans"],
+  "gill sans mt": ["Lato", "Open Sans"],
+  "gill sans": ["Lato", "Open Sans"],
+  "lucida sans": ["Open Sans", "Noto Sans"],
+  "lucida sans unicode": ["Open Sans", "Noto Sans"],
+  "lucida grande": ["Open Sans", "Noto Sans"],
   "franklin gothic book": "Libre Franklin",
   "franklin gothic medium": "Libre Franklin",
-  rockwell: "Rokkitt",
-  consolas: "Inconsolata",
-  "segoe ui": "Open Sans",
-  corbel: "Open Sans",
-  candara: "Open Sans",
+  "franklin gothic demi": "Libre Franklin",
+  "century gothic": ["Questrial", "Poppins"],
+  "avenir next lt pro": ["Nunito Sans", "Open Sans"],
+  "avenir": ["Nunito Sans", "Open Sans"],
+  "helvetica": "Arimo",
+  "helvetica neue": "Arimo",
+  "myriad pro": ["Source Sans 3", "Open Sans"],
+  "bahnschrift": ["Barlow", "Open Sans"],
   aptos: "Inter",
   "aptos display": "Inter",
+  "aptos narrow": ["Inter", "Roboto Condensed"],
+  "arial black": ["Archivo Black", "Arimo"],
+  "arial rounded mt bold": ["Nunito", "Arimo"],
+  "tw cen mt": ["Questrial", "Poppins"],
+  "trebuchet": ["Fira Sans", "Open Sans"],
+  "ebrima": ["Noto Sans", "Open Sans"],
+  "nirmala ui": ["Noto Sans", "Open Sans"],
+
+  // Monospace
+  consolas: ["Inconsolata", "Cousine"],
+  "lucida console": ["Cousine", "Inconsolata"],
+  "courier": "Cousine",
+  "andale mono": "Cousine",
+  "cascadia code": ["Fira Code", "Cousine"],
+  "cascadia mono": ["Fira Code", "Cousine"],
+
+  // Display and handwriting
+  algerian: ["Rye", "Cinzel Decorative"],
+  impact: ["Anton", "Oswald"],
+  "haettenschweiler": ["Anton", "Oswald"],
+  "comic sans ms": ["Comic Neue", "Patrick Hand"],
+  "segoe print": ["Patrick Hand", "Caveat"],
+  "segoe script": ["Dancing Script", "Caveat"],
+  "brush script mt": ["Dancing Script", "Pacifico"],
+  "lucida handwriting": ["Dancing Script", "Caveat"],
+  "monotype corsiva": ["Dancing Script", "Great Vibes"],
+  "ink free": ["Caveat", "Patrick Hand"],
+  "bradley hand itc": ["Caveat", "Patrick Hand"],
+  "jokerman": ["Chonburi", "Rye"],
+  "papyrus": ["Cinzel", "Rye"],
+  "copperplate gothic": ["Cinzel", "Tinos"],
+  "castellar": ["Cinzel", "Tinos"],
+  "broadway": ["Limelight", "Playfair Display"],
+  "stencil": ["Stardos Stencil", "Allerta Stencil"],
 };
+
+/** Used for serif fonts that have no look-alike of their own. */
+const SERIF_FALLBACK = "Tinos";
+
+const SERIF_NAME =
+  /serif|roman|garamond|sabon|palatino|bookman|baskerville|caslon|didot|bodoni|minion|georgia|constantia|perpetua|plantagenet|antiqua|cambria|century schoolbook|charter|goudy|utopia|cochin|hoefler|rockwell|sylfaen/i;
+
+/** True when the name suggests a fixed-width font. */
+export function looksMono(name: string): boolean {
+  return /\bmono|courier|consolas|console|typewriter|code\b/i.test(name);
+}
+
+/** True when the name suggests a serif font (so a sans-serif swap would look wrong). */
+export function looksSerif(name: string): boolean {
+  return SERIF_NAME.test(name) && !/sans/i.test(name);
+}
 
 /* ------------------------------------------------------------------ */
 /* Loading font files                                                  */
@@ -194,10 +280,20 @@ export async function planDocumentFonts(
     if (seenNames.has(lower)) continue;
     seenNames.add(lower);
 
-    const familyName = FONT_FALLBACKS[lower] ?? detectedName;
-    const entry = catalog.find(
-      (font) => font.family.toLowerCase() === familyName.toLowerCase()
-    );
+    const mapped = FONT_FALLBACKS[lower];
+    const candidates = [...(Array.isArray(mapped) ? mapped : mapped ? [mapped] : []), detectedName];
+    const findFamily = (family: string) =>
+      catalog.find((font) => font.family.toLowerCase() === family.toLowerCase());
+
+    // A font we know nothing about falls back to a serif look-alike when its
+    // name says it is a serif font, so text doesn't silently turn sans-serif.
+    let entry: FontCatalogEntry | undefined;
+    for (const candidate of candidates) {
+      entry = findFamily(candidate);
+      if (entry) break;
+    }
+    if (!entry && looksSerif(detectedName)) entry = findFamily(SERIF_FALLBACK);
+    if (!entry && looksMono(detectedName)) entry = findFamily("Cousine");
 
     if (!entry || entry.license !== "OFL") continue;
     wanted.push({ name: detectedName, entry, files: pickFiles(entry, needs) });

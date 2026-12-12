@@ -1,4 +1,3 @@
-
 import {
   Combine,
   Scissors,
@@ -15,6 +14,10 @@ import {
   Layers,
   Trash2,
   PenLine,
+  Presentation,
+  MonitorPlay,
+  FileSpreadsheet,
+  Table,
 } from "lucide-react";
 
 import type { LucideIcon } from "lucide-react";
@@ -164,6 +167,42 @@ export const tools: Tool[] = [
     icon: PenLine,
     available: true,
     href: "/tools/sign",
+  },
+  {
+    number: "16",
+    name: "PowerPoint to PDF",
+    description: "Convert PowerPoint presentations into PDF files.",
+    category: "Convert",
+    icon: Presentation,
+    available: true,
+    href: "/tools/powerpoint-to-pdf",
+  },
+  {
+    number: "17",
+    name: "PDF to PowerPoint",
+    description: "Turn PDF pages into PowerPoint slides with editable text.",
+    category: "Convert",
+    icon: MonitorPlay,
+    available: true,
+    href: "/tools/pdf-to-powerpoint",
+  },
+  {
+    number: "18",
+    name: "Excel to PDF",
+    description: "Convert Excel spreadsheets into PDF files.",
+    category: "Convert",
+    icon: FileSpreadsheet,
+    available: true,
+    href: "/tools/excel-to-pdf",
+  },
+  {
+    number: "19",
+    name: "PDF to Excel",
+    description: "Turn tables in a PDF into an editable Excel spreadsheet.",
+    category: "Convert",
+    icon: Table,
+    available: true,
+    href: "/tools/pdf-to-excel",
   },
 ];
 
